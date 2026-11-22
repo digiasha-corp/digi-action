@@ -273,3 +273,24 @@ function runPeriodicDailySync() {
     Logger.log("Error sync periodik: " + e.toString());
   }
 }
+
+/**
+ * 📡 TRIGGER AUTO-SYNC MCEASY GPS SETIAP 30 MENIT (GRATIS PENGGANTI VERCEL CRON PRO)
+ * Pasang fungsi ini di Menu Triggers Google Apps Script:
+ * - Event source: Time-driven
+ * - Type: Minutes timer -> Every 30 minutes
+ * Ganti VERCEL_APP_URL dengan domain produksi Vercel Digi-Action Anda.
+ */
+function triggerMcEasySync30Min() {
+  const VERCEL_APP_URL = "https://digi-action.vercel.app"; // <-- Sesuaikan jika pakai custom domain
+  const url = `${VERCEL_APP_URL.replace(/\/+$/, "")}/api/sync-mceasy`;
+  try {
+    const res = UrlFetchApp.fetch(url, {
+      method: "post",
+      muteHttpExceptions: true
+    });
+    Logger.log(`[McEasy Sync 30m] HTTP ${res.getResponseCode()}: ${res.getContentText().slice(0, 500)}`);
+  } catch (e) {
+    Logger.log(`[McEasy Sync 30m] Error: ${e.toString()}`);
+  }
+}
