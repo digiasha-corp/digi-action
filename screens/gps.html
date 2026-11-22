@@ -139,26 +139,29 @@
       <div>
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">Foto IMEI GPS yang Dicabut <span
             class="text-red-500">* (Kamera)</span></label>
-        <div onclick="triggerCameraInput('file-gps-photo-old')"
+        <input type="file" id="file-gps-photo-old" accept="image/*" capture="environment" class="hidden"
+          onchange="handleGpsOldPhotoSelected(this)" />
+        <div id="trigger-gps-old-photo" onclick="triggerCameraInput('file-gps-photo-old')"
           class="border-2 border-dashed border-amber-300 rounded-2xl p-4 text-center cursor-pointer hover:bg-amber-50/40 transition">
           <i class="fa-solid fa-camera text-2xl text-amber-500 mb-1"></i>
           <p class="text-xs text-slate-700 font-semibold">Ambil Foto Fisik IMEI GPS yang Dicabut</p>
-          <input type="file" id="file-gps-photo-old" accept="image/*" capture="environment" class="hidden"
-            onchange="handleGpsOldPhotoSelected(this)" />
         </div>
         <div id="preview-gps-old-photo"
-          class="hidden mt-2 space-y-2">
-          <div class="relative rounded-2xl overflow-hidden border border-slate-300 bg-slate-900 shadow-sm flex items-center justify-center">
-            <img id="img-gps-old-preview" src="" alt="Foto IMEI Dicabut" class="w-full h-44 object-cover" />
-            <div class="absolute bottom-2 left-2 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center">
-              <i class="fa-solid fa-camera mr-1 text-amber-400"></i> IMEI Dicabut Tersimpan
+          class="hidden mt-2 space-y-1.5">
+          <div class="relative rounded-2xl overflow-hidden border border-slate-300 bg-slate-900 shadow-sm flex items-center justify-center group">
+            <img id="img-gps-old-preview" src="" alt="Foto IMEI Dicabut"
+              onclick="openZoomablePhotoModal(this.src, 'Foto IMEI GPS yang Dicabut')"
+              class="w-full h-48 object-cover cursor-zoom-in" />
+            <button type="button" onclick="event.stopPropagation(); removeGpsOldPhoto()" title="Hapus Foto"
+              class="absolute top-2 right-2 w-8 h-8 rounded-full bg-rose-600/90 hover:bg-rose-700 text-white shadow-lg flex items-center justify-center transition cursor-pointer">
+              <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+            <div class="absolute bottom-2 left-2 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center pointer-events-none">
+              <i class="fa-solid fa-magnifying-glass-plus mr-1 text-amber-400"></i> Klik foto untuk zoom
             </div>
           </div>
           <div class="flex items-center justify-between px-1">
-            <span class="text-emerald-700 font-semibold text-[11px]"><i class="fa-solid fa-circle-check mr-1"></i> Foto Siap</span>
-            <button type="button" onclick="removeGpsOldPhoto()" class="text-xs font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-lg border border-red-200 transition">
-              <i class="fa-solid fa-rotate-right mr-1 text-[10px]"></i> Ambil Ulang
-            </button>
+            <span class="text-emerald-700 font-semibold text-[11px]"><i class="fa-solid fa-circle-check mr-1"></i> Foto IMEI Dicabut Siap</span>
           </div>
         </div>
       </div>
@@ -212,29 +215,60 @@
         </div>
       </div>
 
+      <!-- Cek Status GPS Real-Time (McEasy API) -->
+      <div id="box-gps-realtime-check" class="rounded-2xl border border-sky-200 bg-sky-50/60 p-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center space-x-2">
+            <span class="w-6 h-6 rounded-lg bg-sky-600 text-white flex items-center justify-center text-[11px] shrink-0">
+              <i class="fa-solid fa-tower-broadcast"></i>
+            </span>
+            <div>
+              <p class="text-[11px] font-bold text-slate-800 leading-tight">Cek Status GPS Real-Time (McEasy)</p>
+              <p class="text-[10px] text-slate-500">Validasi jarak &lt; 100m, status online, dan baterai &ge; 30%</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            id="btn-check-gps-realtime"
+            onclick="checkSelectedGpsRealtimeStatus()"
+            class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold shadow-xs flex items-center space-x-1.5 shrink-0 transition cursor-pointer"
+          >
+            <i class="fa-solid fa-magnifying-glass-location"></i>
+            <span>Cek GPS</span>
+          </button>
+        </div>
+
+        <div id="gps-realtime-check-result" class="hidden">
+          <!-- Hasil pemeriksaan real-time dirender via JS -->
+        </div>
+      </div>
+
       <div>
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">1. Foto Fisik IMEI GPS Baru <span
             class="text-red-500">* (Kamera)</span></label>
-        <div onclick="triggerCameraInput('file-gps-photo-new-imei')"
+        <input type="file" id="file-gps-photo-new-imei" accept="image/*" capture="environment" class="hidden"
+          onchange="handleGpsNewImeiPhotoSelected(this)" />
+        <div id="trigger-gps-new-imei-photo" onclick="triggerCameraInput('file-gps-photo-new-imei')"
           class="border-2 border-dashed border-emerald-300 rounded-2xl p-3.5 text-center cursor-pointer hover:bg-emerald-50/40 transition">
           <i class="fa-solid fa-camera text-xl text-emerald-600 mb-1"></i>
           <p class="text-xs text-slate-700 font-semibold">Foto Stiker IMEI GPS Baru</p>
-          <input type="file" id="file-gps-photo-new-imei" accept="image/*" capture="environment" class="hidden"
-            onchange="handleGpsNewImeiPhotoSelected(this)" />
         </div>
         <div id="preview-gps-new-imei-photo"
-          class="hidden mt-2 space-y-2">
+          class="hidden mt-2 space-y-1.5">
           <div class="relative rounded-2xl overflow-hidden border border-slate-300 bg-slate-900 shadow-sm flex items-center justify-center">
-            <img id="img-gps-new-imei-preview" src="" alt="Foto IMEI GPS Baru" class="w-full h-44 object-cover" />
-            <div class="absolute bottom-2 left-2 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center">
-              <i class="fa-solid fa-camera mr-1 text-emerald-400"></i> IMEI Baru Tersimpan
+            <img id="img-gps-new-imei-preview" src="" alt="Foto IMEI GPS Baru"
+              onclick="openZoomablePhotoModal(this.src, 'Foto Stiker IMEI GPS Baru')"
+              class="w-full h-48 object-cover cursor-zoom-in" />
+            <button type="button" onclick="event.stopPropagation(); removeGpsNewImeiPhoto()" title="Hapus Foto"
+              class="absolute top-2 right-2 w-8 h-8 rounded-full bg-rose-600/90 hover:bg-rose-700 text-white shadow-lg flex items-center justify-center transition cursor-pointer">
+              <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+            <div class="absolute bottom-2 left-2 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center pointer-events-none">
+              <i class="fa-solid fa-magnifying-glass-plus mr-1 text-emerald-400"></i> Klik foto untuk zoom
             </div>
           </div>
           <div class="flex items-center justify-between px-1">
-            <span class="text-emerald-700 font-semibold text-[11px]"><i class="fa-solid fa-circle-check mr-1"></i> Foto Siap</span>
-            <button type="button" onclick="removeGpsNewImeiPhoto()" class="text-xs font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-lg border border-red-200 transition">
-              <i class="fa-solid fa-rotate-right mr-1 text-[10px]"></i> Ambil Ulang
-            </button>
+            <span class="text-emerald-700 font-semibold text-[11px]"><i class="fa-solid fa-circle-check mr-1"></i> Foto IMEI Baru Siap</span>
           </div>
         </div>
       </div>
@@ -242,26 +276,29 @@
       <div>
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">2. Foto Posisi Titik Pasang GPS di Mobil
           <span class="text-red-500">* (Kamera)</span></label>
-        <div onclick="triggerCameraInput('file-gps-photo-position')"
+        <input type="file" id="file-gps-photo-position" accept="image/*" capture="environment" class="hidden"
+          onchange="handleGpsPositionPhotoSelected(this)" />
+        <div id="trigger-gps-position-photo" onclick="triggerCameraInput('file-gps-photo-position')"
           class="border-2 border-dashed border-emerald-300 rounded-2xl p-3.5 text-center cursor-pointer hover:bg-emerald-50/40 transition">
           <i class="fa-solid fa-car-tunnel text-xl text-emerald-600 mb-1"></i>
           <p class="text-xs text-slate-700 font-semibold">Foto Titik & Jalur Kabel GPS Terpasang</p>
-          <input type="file" id="file-gps-photo-position" accept="image/*" capture="environment" class="hidden"
-            onchange="handleGpsPositionPhotoSelected(this)" />
         </div>
         <div id="preview-gps-position-photo"
-          class="hidden mt-2 space-y-2">
+          class="hidden mt-2 space-y-1.5">
           <div class="relative rounded-2xl overflow-hidden border border-slate-300 bg-slate-900 shadow-sm flex items-center justify-center">
-            <img id="img-gps-position-preview" src="" alt="Foto Posisi Pasang GPS" class="w-full h-44 object-cover" />
-            <div class="absolute bottom-2 left-2 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center">
-              <i class="fa-solid fa-car-tunnel mr-1 text-emerald-400"></i> Posisi Pasang Tersimpan
+            <img id="img-gps-position-preview" src="" alt="Foto Posisi Pasang GPS"
+              onclick="openZoomablePhotoModal(this.src, 'Foto Posisi Titik Pasang GPS')"
+              class="w-full h-48 object-cover cursor-zoom-in" />
+            <button type="button" onclick="event.stopPropagation(); removeGpsPositionPhoto()" title="Hapus Foto"
+              class="absolute top-2 right-2 w-8 h-8 rounded-full bg-rose-600/90 hover:bg-rose-700 text-white shadow-lg flex items-center justify-center transition cursor-pointer">
+              <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+            <div class="absolute bottom-2 left-2 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center pointer-events-none">
+              <i class="fa-solid fa-magnifying-glass-plus mr-1 text-emerald-400"></i> Klik foto untuk zoom
             </div>
           </div>
           <div class="flex items-center justify-between px-1">
-            <span class="text-emerald-700 font-semibold text-[11px]"><i class="fa-solid fa-circle-check mr-1"></i> Foto Siap</span>
-            <button type="button" onclick="removeGpsPositionPhoto()" class="text-xs font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-lg border border-red-200 transition">
-              <i class="fa-solid fa-rotate-right mr-1 text-[10px]"></i> Ambil Ulang
-            </button>
+            <span class="text-emerald-700 font-semibold text-[11px]"><i class="fa-solid fa-circle-check mr-1"></i> Foto Posisi Pasang Siap</span>
           </div>
         </div>
       </div>

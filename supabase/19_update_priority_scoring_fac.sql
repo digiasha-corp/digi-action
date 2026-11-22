@@ -12,7 +12,7 @@ CREATE OR REPLACE FUNCTION public.recalculate_all_priorities()
 RETURNS json
 LANGUAGE plpgsql
 SECURITY DEFINER
-AS $$
+\S $$
 DECLARE
   v_today DATE := CURRENT_DATE;
   v_units_updated INT := 0;

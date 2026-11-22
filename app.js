@@ -1,7 +1,7 @@
 /**
  * CORE LOGIC & ENGINE DIGIASHA APP (PRODUCTION READY - GOOGLE SPREADSHEET API)
  */
-const APP_BUILD_VERSION = "20261117_v213";
+const APP_BUILD_VERSION = "20261122_v228";
 const screenCache = {};
 
 function escapeHtml(str) {
@@ -464,7 +464,7 @@ function isDealerInUserCoverArea(dealer, user = CURRENT_USER) {
     userRole.includes("coo") ||
     userRole.includes("ceo");
 
-  if (isGlobalEntity && (!userCabang || rawArea === "*" || rawArea.toUpperCase() === "ALL")) {
+  if (isGlobalEntity) {
     return true;
   }
 
@@ -6865,7 +6865,7 @@ async function fetchUserCoverAreas() {
     // Query area di mana user adalah pic_fac_id ATAU pic_marketing_id
     let { data: areas, error } = await supabaseClient
       .from("m_cover_area")
-      .select("id_area, nama_area")
+      .select("id_area, nama_area, pic_fac_id, pic_marketing_id")
       .or(`pic_fac_id.eq.${uid},pic_marketing_id.eq.${uid}`)
       .eq("is_active", true);
 
@@ -11115,11 +11115,17 @@ function isUnitContractLive(v) {
   return c === "LIVE" || c.includes("LIVE");
 }
 
+function isUnitContractInProcess(v) {
+  if (!v) return false;
+  const c = String(v.contract_status || v.status_kontrak || v.status || "").trim().toUpperCase();
+  return c.includes("ON PROCESS") || c.includes("ON_PROCESS") || c.includes("ON PROSES") || c.includes("IN_PROCESS") || c.includes("IN PROCESS");
+}
+
 function isVehicleEligibleForGpsActivity(v, actType) {
   if (!v) return false;
   if (actType === "Pasang GPS" || actType === "Pasang Baru") {
-    // Pasang Baru: Hanya unit kontrak LIVE yang belum memiliki IMEI GPS terpasang
-    return isUnitContractLive(v) && !isUnitGpsInstalled(v);
+    // Pasang Baru: Unit kontrak LIVE atau ON PROCESS yang belum memiliki IMEI GPS terpasang
+    return (isUnitContractLive(v) || isUnitContractInProcess(v)) && !isUnitGpsInstalled(v);
   } else if (actType === "Ganti GPS" || actType === "Cabut GPS") {
     // Ganti / Cabut GPS: Unit dengan GPS terpasang
     return isUnitGpsInstalled(v);
@@ -11167,6 +11173,7 @@ function populateGpsDealerDropdown() {
   const sel = document.getElementById("gps-select-dealer");
   const actType = document.querySelector('input[name="gps_act_type"]:checked')?.value || "Ganti GPS";
   const eligibleDealers = getEligibleGpsDealers(actType);
+  const prevVal = sel ? sel.value : "";
 
   if (sel) {
     sel.innerHTML = '<option value="">-- Pilih Mitra --</option>';
@@ -11176,6 +11183,9 @@ function populateGpsDealerDropdown() {
       opt.innerText = `${d.dealer_name} (${d.cabang || '-'})`;
       sel.appendChild(opt);
     });
+    if (prevVal && eligibleDealers.some(d => d.dealer_id === prevVal)) {
+      sel.value = prevVal;
+    }
   }
   renderGpsDealerSearchDropdown("");
 }
@@ -11272,14 +11282,23 @@ function filterGpsDealerSearchOptions(query) {
 }
 
 function selectGpsDealerFromSearch(dealerId) {
-  const d = MASTER_DEALER_PRIORITY_DATA.find(item => item.dealer_id === dealerId);
+  const d =
+    (MASTER_DEALER_PRIORITY_DATA || []).find(item => item.dealer_id === dealerId) ||
+    (APP_STATE.dealers || []).find(item => item.dealer_id === dealerId);
   const input = document.getElementById("gps-dealer-search-input");
   const sel = document.getElementById("gps-select-dealer");
   const clearBtn = document.getElementById("gps-dealer-search-clear-btn");
   const chevron = document.getElementById("gps-dealer-search-chevron");
 
   if (d && input && sel) {
-    input.value = `${d.dealer_name} (${d.cabang || "-"})`;
+    const labelText = `${d.dealer_name} (${d.cabang || "-"})`;
+    if (!Array.from(sel.options).some(o => o.value === d.dealer_id)) {
+      const opt = document.createElement("option");
+      opt.value = d.dealer_id;
+      opt.innerText = labelText;
+      sel.appendChild(opt);
+    }
+    input.value = labelText;
     sel.value = d.dealer_id;
     if (clearBtn) clearBtn.classList.remove("hidden");
     if (chevron) chevron.classList.add("hidden");
@@ -11332,6 +11351,7 @@ function onGpsActivityChange(actType) {
     if (!isStillEligible) {
       clearGpsDealerSearchSelection();
     } else {
+      if (dealerSel) dealerSel.value = dealerVal;
       filterVehiclesByActivity(dealerVal, actType);
       populateIdleImeiOptions();
     }
@@ -11455,6 +11475,9 @@ function renderGpsKendaraanSearchDropdown(query = "") {
     "LIVE": "bg-emerald-100 text-emerald-700 border-emerald-200",
     "EXPIRED": "bg-red-100 text-red-700 border-red-200",
     "IN_PROCESS": "bg-blue-100 text-blue-700 border-blue-200",
+    "ON PROCESS": "bg-blue-100 text-blue-700 border-blue-200",
+    "ON_PROCESS": "bg-blue-100 text-blue-700 border-blue-200",
+    "ON PROSES": "bg-blue-100 text-blue-700 border-blue-200",
     "NORMAL": "bg-slate-100 text-slate-600 border-slate-200"
   };
 
@@ -11466,8 +11489,8 @@ function renderGpsKendaraanSearchDropdown(query = "") {
       selectGpsKendaraanFromSearch(v.nopol);
     };
 
-    const cStatus = v.contract_status || "LIVE";
-    const badgeClass = contractBadgeStyles[cStatus] || "bg-slate-100 text-slate-600 border-slate-200";
+    const cStatus = String(v.contract_status || "LIVE").trim().toUpperCase();
+    const badgeClass = contractBadgeStyles[cStatus] || (isUnitContractInProcess(v) ? "bg-blue-100 text-blue-700 border-blue-200" : "bg-slate-100 text-slate-600 border-slate-200");
 
     const rawImei = String(v.imei_gps || v.imei || "").replace(/\D/g, "").trim();
     const displayImei = (rawImei && rawImei.length >= 6) ? String(v.imei_gps || v.imei) : "-";
@@ -11763,8 +11786,305 @@ function filterIdleImei(keyword) {
   filterIdleImeiSearchOptions(keyword);
 }
 
+let GPS_REALTIME_CHECK_STATE = {
+  imei: "",
+  checked: false,
+  passed: false,
+  warnings: [],
+  data: null,
+  distanceMeters: null
+};
+
+function resetGpsRealtimeCheckState() {
+  GPS_REALTIME_CHECK_STATE = {
+    imei: "",
+    checked: false,
+    passed: false,
+    warnings: [],
+    data: null,
+    distanceMeters: null
+  };
+  const resultBox = document.getElementById("gps-realtime-check-result");
+  if (resultBox) {
+    resultBox.innerHTML = "";
+    resultBox.classList.add("hidden");
+  }
+}
+
 function onImeiBaruSelected(val) {
-  // Callback when new IMEI is selected
+  resetGpsRealtimeCheckState();
+}
+
+function calculateGpsDistanceMeters(lat1, lon1, lat2, lon2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c);
+}
+
+function formatGpsDistanceLabel(meters) {
+  if (meters === null || meters === undefined || isNaN(meters)) return "-";
+  if (meters < 1000) return `${meters} m`;
+  return `${(meters / 1000).toFixed(2)} km (${meters.toLocaleString("id-ID")} m)`;
+}
+
+function formatGpsTimeWib(isoStr) {
+  if (!isoStr) return "-";
+  try {
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return isoStr;
+    return d.toLocaleString("id-ID", {
+      timeZone: "Asia/Jakarta",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    }) + " WIB";
+  } catch (e) {
+    return isoStr;
+  }
+}
+
+function getFreshInstallCoordinates() {
+  return new Promise((resolve) => {
+    const hasExisting =
+      typeof CURRENT_USER_GEO !== "undefined" &&
+      CURRENT_USER_GEO &&
+      typeof CURRENT_USER_GEO.lat === "number" &&
+      !isNaN(CURRENT_USER_GEO.lat) &&
+      typeof CURRENT_USER_GEO.long === "number" &&
+      !isNaN(CURRENT_USER_GEO.long);
+
+    if (!navigator.geolocation) {
+      resolve(hasExisting ? { lat: CURRENT_USER_GEO.lat, long: CURRENT_USER_GEO.long } : null);
+      return;
+    }
+
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(hasExisting ? { lat: CURRENT_USER_GEO.lat, long: CURRENT_USER_GEO.long } : null);
+      }
+    }, 5000);
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          const coords = { lat: pos.coords.latitude, long: pos.coords.longitude };
+          if (typeof CURRENT_USER_GEO !== "undefined" && CURRENT_USER_GEO) {
+            CURRENT_USER_GEO.lat = coords.lat;
+            CURRENT_USER_GEO.long = coords.long;
+          }
+          resolve(coords);
+        }
+      },
+      () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(hasExisting ? { lat: CURRENT_USER_GEO.lat, long: CURRENT_USER_GEO.long } : null);
+        }
+      },
+      { enableHighAccuracy: true, timeout: 4500, maximumAge: 15000 }
+    );
+  });
+}
+
+async function checkSelectedGpsRealtimeStatus() {
+  const rawImei =
+    document.getElementById("gps-select-imei-baru")?.value ||
+    (document.getElementById("gps-search-imei")?.value || "").split(" ")[0] ||
+    "";
+  const imei = String(rawImei).replace(/\s+/g, "").trim();
+
+  if (!imei) {
+    alert("Pilih nomor IMEI GPS baru terlebih dahulu sebelum mengecek status!");
+    document.getElementById("gps-search-imei")?.focus();
+    return null;
+  }
+
+  const btn = document.getElementById("btn-check-gps-realtime");
+  const resultBox = document.getElementById("gps-realtime-check-result");
+  const origBtnHtml = btn ? btn.innerHTML : "";
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Mengecek...</span>';
+  }
+  if (resultBox) {
+    resultBox.classList.remove("hidden");
+    resultBox.innerHTML = `
+      <div class="p-3 rounded-xl bg-white border border-sky-200 flex items-center space-x-2.5 text-xs text-slate-600">
+        <i class="fa-solid fa-satellite-dish fa-bounce text-sky-600"></i>
+        <span>Menghubungi server McEasy secara real-time untuk IMEI <b class="font-mono">${escapeHtml(imei)}</b>...</span>
+      </div>
+    `;
+  }
+
+  try {
+    const [userCoords, apiRes] = await Promise.all([
+      getFreshInstallCoordinates(),
+      fetch(`/api/mceasy?action=check_imei&imei=${encodeURIComponent(imei)}`)
+    ]);
+
+    const json = await apiRes.json();
+    if (!apiRes.ok || !json.success) {
+      throw new Error(json.message || `Server McEasy merespons HTTP ${apiRes.status}`);
+    }
+
+    const warnings = [];
+    let distanceMeters = null;
+
+    if (!json.found || !json.data) {
+      warnings.push(`IMEI ${imei} tidak terdaftar / tidak ditemukan di server McEasy.`);
+      GPS_REALTIME_CHECK_STATE = { imei, checked: true, passed: false, warnings, data: null, distanceMeters: null };
+      renderGpsRealtimeCheckResult(GPS_REALTIME_CHECK_STATE, userCoords);
+      return GPS_REALTIME_CHECK_STATE;
+    }
+
+    const d = json.data;
+    if (userCoords && typeof d.latitude === "number" && typeof d.longitude === "number" && (d.latitude !== 0 || d.longitude !== 0)) {
+      distanceMeters = calculateGpsDistanceMeters(userCoords.lat, userCoords.long, d.latitude, d.longitude);
+      if (distanceMeters > 100) {
+        warnings.push(`Posisi GPS berada ${formatGpsDistanceLabel(distanceMeters)} dari lokasi pemasangan (melebihi batas 100m).`);
+      }
+    } else if (!userCoords) {
+      warnings.push("Lokasi GPS HP Anda tidak terdeteksi, sehingga jarak pemasangan (< 100m) tidak dapat diverifikasi.");
+    } else {
+      warnings.push("Koordinat lokasi GPS di McEasy belum valid (0, 0).");
+    }
+
+    if (d.is_offline) {
+      warnings.push(`Status GPS OFFLINE (${d.offline_reason || "Alert McEasy"}).`);
+    }
+
+    if (d.battery === null || d.battery === undefined || isNaN(d.battery)) {
+      warnings.push("Persentase baterai GPS tidak terbaca dari server McEasy.");
+    } else if (d.battery < 30) {
+      warnings.push(`Baterai GPS lemah (${d.battery}%, batas aman minimal 30%).`);
+    }
+
+    GPS_REALTIME_CHECK_STATE = { imei, checked: true, passed: warnings.length === 0, warnings, data: d, distanceMeters };
+    renderGpsRealtimeCheckResult(GPS_REALTIME_CHECK_STATE, userCoords);
+    return GPS_REALTIME_CHECK_STATE;
+  } catch (err) {
+    console.error("checkSelectedGpsRealtimeStatus error:", err);
+    const errMsg = err?.message || "Gagal memeriksa status GPS ke McEasy.";
+    GPS_REALTIME_CHECK_STATE = { imei, checked: true, passed: false, warnings: [`Gagal verifikasi real-time McEasy: ${errMsg}`], data: null, distanceMeters: null };
+    if (resultBox) {
+      resultBox.innerHTML = `
+        <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1.5">
+          <div class="font-bold flex items-center space-x-1.5">
+            <i class="fa-solid fa-circle-exclamation text-rose-600"></i>
+            <span>Gagal Cek Status GPS</span>
+          </div>
+          <p class="text-[11px]">${escapeHtml(errMsg)}</p>
+        </div>
+      `;
+    }
+    return GPS_REALTIME_CHECK_STATE;
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origBtnHtml;
+    }
+  }
+}
+
+function renderGpsRealtimeCheckResult(state, userCoords) {
+  const resultBox = document.getElementById("gps-realtime-check-result");
+  if (!resultBox) return;
+  resultBox.classList.remove("hidden");
+
+  const d = state.data;
+  if (!d) {
+    resultBox.innerHTML = `
+      <div class="p-3 rounded-xl bg-rose-50 border border-rose-300 space-y-2">
+        <div class="flex items-center space-x-2 text-rose-800 font-bold text-xs">
+          <i class="fa-solid fa-triangle-exclamation text-rose-600"></i>
+          <span>Peringatan: IMEI Tidak Ditemukan di McEasy</span>
+        </div>
+        <ul class="list-disc pl-4 text-[11px] text-rose-700 space-y-0.5">
+          ${state.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join("")}
+        </ul>
+        <label class="flex items-start space-x-2 pt-1.5 border-t border-rose-200 cursor-pointer">
+          <input type="checkbox" id="gps-warning-confirm-checkbox" class="mt-0.5 rounded text-rose-600 focus:ring-rose-500" />
+          <span class="text-[11px] font-semibold text-rose-900">Saya memahami peringatan di atas dan yakin tetap menggunakan GPS ini.</span>
+        </label>
+      </div>
+    `;
+    return;
+  }
+
+  const distOk = state.distanceMeters !== null && state.distanceMeters <= 100;
+  const onlineOk = !d.is_offline;
+  const batOk = d.battery !== null && d.battery >= 30;
+  const isBatteryFull = d.battery !== null && d.battery >= 80;
+  const gmapsLink = typeof d.latitude === "number" && typeof d.longitude === "number" ? `https://www.google.com/maps?q=${d.latitude},${d.longitude}` : "";
+
+  const headerClass = state.passed ? "bg-emerald-600 text-white" : "bg-amber-600 text-white";
+  const headerIcon = state.passed ? "fa-circle-check" : "fa-triangle-exclamation";
+  const headerTitle = state.passed ? "GPS SIAP DIGUNAKAN — SEMUA PARAMETER NORMAL" : "PERINGATAN STATUS GPS — PERLU KONFIRMASI";
+  const cardBorder = state.passed ? "border-emerald-300 bg-white" : "border-amber-300 bg-white";
+
+  resultBox.innerHTML = `
+    <div class="rounded-xl border ${cardBorder} overflow-hidden shadow-xs">
+      <div class="${headerClass} px-3 py-2 flex items-center justify-between text-[11px] font-bold">
+        <span class="flex items-center space-x-1.5">
+          <i class="fa-solid ${headerIcon}"></i>
+          <span>${headerTitle}</span>
+        </span>
+        <span class="text-[10px] opacity-90 font-mono">${escapeHtml(d.license_plate || d.imei)}</span>
+      </div>
+      <div class="p-3 space-y-2.5">
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="p-2 rounded-xl border ${distOk ? "bg-emerald-50 border-emerald-200" : "bg-rose-50 border-rose-200"}">
+            <p class="text-[10px] font-semibold text-slate-500">Jarak Lokasi</p>
+            <p class="text-xs font-extrabold ${distOk ? "text-emerald-700" : "text-rose-700"} mt-0.5">${state.distanceMeters !== null ? formatGpsDistanceLabel(state.distanceMeters) : "N/A"}</p>
+            <p class="text-[9px] font-bold ${distOk ? "text-emerald-600" : "text-rose-600"} mt-0.5">${distOk ? "✓ < 100m" : "✗ > 100m / N/A"}</p>
+          </div>
+          <div class="p-2 rounded-xl border ${onlineOk ? "bg-emerald-50 border-emerald-200" : "bg-rose-50 border-rose-200"}">
+            <p class="text-[10px] font-semibold text-slate-500">Status GPS</p>
+            <p class="text-xs font-extrabold ${onlineOk ? "text-emerald-700" : "text-rose-700"} mt-0.5">${onlineOk ? "ONLINE" : "OFFLINE"}</p>
+            <p class="text-[9px] font-bold ${onlineOk ? "text-emerald-600" : "text-rose-600"} mt-0.5">${onlineOk ? "✓ Hidup" : "✗ Offline Alert"}</p>
+          </div>
+          <div class="p-2 rounded-xl border ${batOk ? "bg-emerald-50 border-emerald-200" : "bg-rose-50 border-rose-200"}">
+            <p class="text-[10px] font-semibold text-slate-500">Baterai</p>
+            <p class="text-xs font-extrabold ${batOk ? "text-emerald-700" : "text-rose-700"} mt-0.5">${d.battery !== null ? d.battery + "%" : "N/A"}</p>
+            <p class="text-[9px] font-bold ${batOk ? "text-emerald-600" : "text-rose-600"} mt-0.5">${isBatteryFull ? "✓ Penuh" : (batOk ? "✓ Cukup (≥30%)" : "✗ Lemah (<30%)")}</p>
+          </div>
+        </div>
+        <div class="text-[10px] text-slate-600 bg-slate-50 rounded-lg p-2 space-y-1 border border-slate-100">
+          <div class="flex items-center justify-between">
+            <span>Paket Terakhir: <b>${escapeHtml(formatGpsTimeWib(d.last_packet))}</b></span>
+            <span>Sinyal GSM: <b>${d.signal_strength ?? "-"}/5</b></span>
+          </div>
+          ${d.latest_status_alert ? `<div class="text-slate-500">Alert Terakhir: <b>${escapeHtml(d.latest_status_alert.alertType)}</b> (${escapeHtml(formatGpsTimeWib(d.latest_status_alert.date))})</div>` : ""}
+          ${gmapsLink ? `<div class="pt-0.5"><a href="${gmapsLink}" target="_blank" rel="noopener" class="inline-flex items-center space-x-1 text-sky-700 hover:text-sky-900 font-bold underline"><i class="fa-solid fa-map-location-dot"></i><span>Lihat Posisi GPS di Google Maps</span></a></div>` : ""}
+        </div>
+        ${state.warnings.length > 0 ? `
+          <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
+            <p class="text-[11px] font-bold text-rose-800 flex items-center space-x-1.5"><i class="fa-solid fa-circle-exclamation text-rose-600"></i><span>Detail Peringatan Spesifik:</span></p>
+            <ul class="list-disc pl-4 text-[11px] text-rose-700 space-y-0.5">${state.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join("")}</ul>
+            <label class="flex items-start space-x-2 pt-1.5 border-t border-rose-200 cursor-pointer">
+              <input type="checkbox" id="gps-warning-confirm-checkbox" class="mt-0.5 rounded text-rose-600 focus:ring-rose-500" />
+              <span class="text-[11px] font-semibold text-rose-900">Saya memahami peringatan di atas dan yakin tetap akan menggunakan GPS ini.</span>
+            </label>
+          </div>
+        ` : ""}
+      </div>
+    </div>
+  `;
 }
 
 async function handleGpsOldPhotoSelected(input) {
@@ -11773,6 +12093,7 @@ async function handleGpsOldPhotoSelected(input) {
     GPS_PHOTO_OLD_BASE64 = compressed;
     const imgPreview = document.getElementById("img-gps-old-preview");
     if (imgPreview) imgPreview.src = compressed;
+    document.getElementById("trigger-gps-old-photo")?.classList.add("hidden");
     document.getElementById("preview-gps-old-photo")?.classList.remove("hidden");
   }
 }
@@ -11784,6 +12105,7 @@ function removeGpsOldPhoto() {
   const imgPreview = document.getElementById("img-gps-old-preview");
   if (imgPreview) imgPreview.src = "";
   document.getElementById("preview-gps-old-photo")?.classList.add("hidden");
+  document.getElementById("trigger-gps-old-photo")?.classList.remove("hidden");
 }
 
 async function handleGpsNewImeiPhotoSelected(input) {
@@ -11792,6 +12114,7 @@ async function handleGpsNewImeiPhotoSelected(input) {
     GPS_PHOTO_NEW_IMEI_BASE64 = compressed;
     const imgPreview = document.getElementById("img-gps-new-imei-preview");
     if (imgPreview) imgPreview.src = compressed;
+    document.getElementById("trigger-gps-new-imei-photo")?.classList.add("hidden");
     document.getElementById("preview-gps-new-imei-photo")?.classList.remove("hidden");
   }
 }
@@ -11803,6 +12126,7 @@ function removeGpsNewImeiPhoto() {
   const imgPreview = document.getElementById("img-gps-new-imei-preview");
   if (imgPreview) imgPreview.src = "";
   document.getElementById("preview-gps-new-imei-photo")?.classList.add("hidden");
+  document.getElementById("trigger-gps-new-imei-photo")?.classList.remove("hidden");
 }
 
 async function handleGpsPositionPhotoSelected(input) {
@@ -11811,6 +12135,7 @@ async function handleGpsPositionPhotoSelected(input) {
     GPS_PHOTO_POSITION_BASE64 = compressed;
     const imgPreview = document.getElementById("img-gps-position-preview");
     if (imgPreview) imgPreview.src = compressed;
+    document.getElementById("trigger-gps-position-photo")?.classList.add("hidden");
     document.getElementById("preview-gps-position-photo")?.classList.remove("hidden");
   }
 }
@@ -11822,6 +12147,101 @@ function removeGpsPositionPhoto() {
   const imgPreview = document.getElementById("img-gps-position-preview");
   if (imgPreview) imgPreview.src = "";
   document.getElementById("preview-gps-position-photo")?.classList.add("hidden");
+  document.getElementById("trigger-gps-position-photo")?.classList.remove("hidden");
+}
+
+const PHOTO_ZOOM_STATE = { scale: 1, tx: 0, ty: 0, isDragging: false, startX: 0, startY: 0, pinchStartDist: 0, pinchStartScale: 1, initialized: false };
+
+function applyPhotoZoomTransform() {
+  const img = document.getElementById("photo-zoom-img");
+  const lbl = document.getElementById("photo-zoom-level");
+  if (img) img.style.transform = `translate(${PHOTO_ZOOM_STATE.tx}px, ${PHOTO_ZOOM_STATE.ty}px) scale(${PHOTO_ZOOM_STATE.scale})`;
+  if (lbl) lbl.innerText = `${Math.round(PHOTO_ZOOM_STATE.scale * 100)}%`;
+}
+
+function initPhotoZoomViewportEvents() {
+  if (PHOTO_ZOOM_STATE.initialized) return;
+  const viewport = document.getElementById("photo-zoom-viewport");
+  if (!viewport) return;
+  PHOTO_ZOOM_STATE.initialized = true;
+
+  viewport.addEventListener("wheel", (e) => { e.preventDefault(); zoomPhotoModalBy(e.deltaY < 0 ? 0.25 : -0.25); }, { passive: false });
+  viewport.addEventListener("mousedown", (e) => {
+    if (PHOTO_ZOOM_STATE.scale <= 1) return;
+    PHOTO_ZOOM_STATE.isDragging = true;
+    PHOTO_ZOOM_STATE.startX = e.clientX - PHOTO_ZOOM_STATE.tx;
+    PHOTO_ZOOM_STATE.startY = e.clientY - PHOTO_ZOOM_STATE.ty;
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!PHOTO_ZOOM_STATE.isDragging) return;
+    PHOTO_ZOOM_STATE.tx = e.clientX - PHOTO_ZOOM_STATE.startX;
+    PHOTO_ZOOM_STATE.ty = e.clientY - PHOTO_ZOOM_STATE.startY;
+    applyPhotoZoomTransform();
+  });
+  window.addEventListener("mouseup", () => { PHOTO_ZOOM_STATE.isDragging = false; });
+
+  const getTouchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+  viewport.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2) {
+      PHOTO_ZOOM_STATE.isDragging = false;
+      PHOTO_ZOOM_STATE.pinchStartDist = getTouchDist(e.touches[0], e.touches[1]);
+      PHOTO_ZOOM_STATE.pinchStartScale = PHOTO_ZOOM_STATE.scale;
+    } else if (e.touches.length === 1 && PHOTO_ZOOM_STATE.scale > 1) {
+      PHOTO_ZOOM_STATE.isDragging = true;
+      PHOTO_ZOOM_STATE.startX = e.touches[0].clientX - PHOTO_ZOOM_STATE.tx;
+      PHOTO_ZOOM_STATE.startY = e.touches[0].clientY - PHOTO_ZOOM_STATE.ty;
+    }
+  }, { passive: true });
+  viewport.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 2 && PHOTO_ZOOM_STATE.pinchStartDist > 0) {
+      e.preventDefault();
+      const dist = getTouchDist(e.touches[0], e.touches[1]);
+      const nextScale = Math.min(5, Math.max(1, PHOTO_ZOOM_STATE.pinchStartScale * (dist / PHOTO_ZOOM_STATE.pinchStartDist)));
+      PHOTO_ZOOM_STATE.scale = nextScale;
+      if (nextScale <= 1) { PHOTO_ZOOM_STATE.tx = 0; PHOTO_ZOOM_STATE.ty = 0; }
+      applyPhotoZoomTransform();
+    } else if (e.touches.length === 1 && PHOTO_ZOOM_STATE.isDragging && PHOTO_ZOOM_STATE.scale > 1) {
+      e.preventDefault();
+      PHOTO_ZOOM_STATE.tx = e.touches[0].clientX - PHOTO_ZOOM_STATE.startX;
+      PHOTO_ZOOM_STATE.ty = e.touches[0].clientY - PHOTO_ZOOM_STATE.startY;
+      applyPhotoZoomTransform();
+    }
+  }, { passive: false });
+  viewport.addEventListener("touchend", () => { PHOTO_ZOOM_STATE.isDragging = false; PHOTO_ZOOM_STATE.pinchStartDist = 0; });
+  viewport.addEventListener("dblclick", () => {
+    if (PHOTO_ZOOM_STATE.scale > 1) resetPhotoModalZoom();
+    else { PHOTO_ZOOM_STATE.scale = 2.5; applyPhotoZoomTransform(); }
+  });
+}
+
+function openZoomablePhotoModal(src, title = "Preview Foto") {
+  if (!src) return;
+  initPhotoZoomViewportEvents();
+  const modal = document.getElementById("modal-photo-zoom-preview");
+  const img = document.getElementById("photo-zoom-img");
+  const titleEl = document.getElementById("photo-zoom-title");
+  if (img) img.src = src;
+  if (titleEl) titleEl.innerText = title;
+  resetPhotoModalZoom();
+  if (modal) modal.classList.remove("hidden");
+}
+
+function closeZoomablePhotoModal() {
+  document.getElementById("modal-photo-zoom-preview")?.classList.add("hidden");
+}
+
+function zoomPhotoModalBy(delta) {
+  const next = Math.min(5, Math.max(1, Number((PHOTO_ZOOM_STATE.scale + delta).toFixed(2))));
+  PHOTO_ZOOM_STATE.scale = next;
+  if (next <= 1) { PHOTO_ZOOM_STATE.tx = 0; PHOTO_ZOOM_STATE.ty = 0; }
+  applyPhotoZoomTransform();
+}
+
+function resetPhotoModalZoom() {
+  PHOTO_ZOOM_STATE.scale = 1;
+  PHOTO_ZOOM_STATE.tx = 0;
+  PHOTO_ZOOM_STATE.ty = 0;
+  applyPhotoZoomTransform();
 }
 
 async function handleGpsSubmit(e) {
@@ -11866,6 +12286,22 @@ async function handleGpsSubmit(e) {
       document.getElementById("gps-search-imei")?.focus();
       return;
     }
+    if (!GPS_REALTIME_CHECK_STATE.checked || GPS_REALTIME_CHECK_STATE.imei !== imeiBaru) {
+      const checkRes = await checkSelectedGpsRealtimeStatus();
+      if (!checkRes) return;
+    }
+    if (GPS_REALTIME_CHECK_STATE.warnings && GPS_REALTIME_CHECK_STATE.warnings.length > 0) {
+      const confirmCb = document.getElementById("gps-warning-confirm-checkbox");
+      if (!confirmCb || !confirmCb.checked) {
+        const warningText = GPS_REALTIME_CHECK_STATE.warnings.map(w => "• " + w).join("\n");
+        const proceed = confirm(`⚠️ PERINGATAN STATUS GPS (${imeiBaru}):\n\n${warningText}\n\nApakah Anda yakin tetap akan menggunakan GPS ini?`);
+        if (!proceed) {
+          document.getElementById("box-gps-realtime-check")?.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+        if (confirmCb) confirmCb.checked = true;
+      }
+    }
     if (!GPS_PHOTO_NEW_IMEI_BASE64) {
       alert("Wajib mengambil foto fisik stiker IMEI GPS baru!");
       return;
@@ -11875,6 +12311,22 @@ async function handleGpsSubmit(e) {
       return;
     }
   }
+
+  let gpsCheckAuditNote = "";
+  if ((actType === "Ganti GPS" || actType === "Pasang GPS") && GPS_REALTIME_CHECK_STATE.checked && GPS_REALTIME_CHECK_STATE.imei === imeiBaru) {
+    const dCheck = GPS_REALTIME_CHECK_STATE.data;
+    if (dCheck) {
+      const distStr = GPS_REALTIME_CHECK_STATE.distanceMeters !== null ? formatGpsDistanceLabel(GPS_REALTIME_CHECK_STATE.distanceMeters) : "N/A";
+      const statusStr = dCheck.is_offline ? "OFFLINE" : "ONLINE";
+      const batStr = dCheck.battery !== null ? `${dCheck.battery}%` : "N/A";
+      gpsCheckAuditNote = `[Cek McEasy: ${statusStr} | Baterai ${batStr} | Jarak ${distStr}${GPS_REALTIME_CHECK_STATE.passed ? " (OK)" : " (Override Warning)"}]`;
+    } else {
+      gpsCheckAuditNote = "[Cek McEasy: IMEI Tidak Ditemukan (Override Warning)]";
+    }
+  }
+  const finalCatatanTeknis = gpsCheckAuditNote
+    ? (catatanTeknis && catatanTeknis !== "-" ? `${catatanTeknis} | ${gpsCheckAuditNote}` : gpsCheckAuditNote)
+    : catatanTeknis;
 
   const hasValidGeo = CURRENT_USER_GEO && typeof CURRENT_USER_GEO.lat === "number" && !isNaN(CURRENT_USER_GEO.lat) && typeof CURRENT_USER_GEO.long === "number" && !isNaN(CURRENT_USER_GEO.long);
   const geoText = hasValidGeo ? `${CURRENT_USER_GEO.lat.toFixed(5)}, ${CURRENT_USER_GEO.long.toFixed(5)}` : "-";
@@ -11887,7 +12339,7 @@ async function handleGpsSubmit(e) {
   } else if (actType === "Pasang GPS") {
     waText += `• IMEI Terpasang: ${imeiBaru} [Foto IMEI & Posisi OK]\n`;
   }
-  waText += `• Catatan Teknis: ${catatanTeknis}\n• Geotag: ${geoText}\n------------------------------------\n_Dikirim via Digiasha Field App_`;
+  waText += `• Catatan Teknis: ${finalCatatanTeknis}\n• Geotag: ${geoText}\n------------------------------------\n_Dikirim via Digiasha Field App_`;
 
   const submitBtn = document.getElementById("btn-submit-gps-btn");
   const origBtnHtml = submitBtn ? submitBtn.innerHTML : "";
@@ -11907,7 +12359,7 @@ async function handleGpsSubmit(e) {
       foto_imei_lama_base64: GPS_PHOTO_OLD_BASE64,
       foto_imei_baru_base64: GPS_PHOTO_NEW_IMEI_BASE64,
       foto_posisi_gps_base64: GPS_PHOTO_POSITION_BASE64,
-      catatan_teknis: catatanTeknis,
+      catatan_teknis: finalCatatanTeknis,
       lat: hasValidGeo ? CURRENT_USER_GEO.lat : null,
       long: hasValidGeo ? CURRENT_USER_GEO.long : null,
       work_location_name: (CURRENT_USER_GEO && CURRENT_USER_GEO.nearestOffice) ? CURRENT_USER_GEO.nearestOffice.name : "",
@@ -11919,7 +12371,40 @@ async function handleGpsSubmit(e) {
       return;
     }
 
-    openSummaryModal("Laporan Berhasil Dibuat!", "Siap disalin ke clipboard", waText, "bg-emerald-600");
+    // Sinkronkan state lokal di memori agar langsung berubah tanpa perlu F5
+    const targetFac = noFasilitas;
+    const syncUnitInList = (arr) => {
+      if (!Array.isArray(arr)) return;
+      arr.forEach(u => {
+        if ((targetFac && u.no_fasilitas === targetFac) || (!targetFac && u.nopol === nopol)) {
+          if (actType === "Cabut GPS") {
+            u.imei_gps = "";
+            u.imei = "";
+            u.gps_status = "Tidak Pasang";
+          } else if (actType === "Ganti GPS" || actType === "Pasang GPS") {
+            u.imei_gps = imeiBaru;
+            u.imei = imeiBaru;
+            u.gps_status = "Normal";
+          }
+        }
+      });
+    };
+    syncUnitInList(APP_STATE.units);
+    (MASTER_DEALER_PRIORITY_DATA || []).forEach(d => syncUnitInList(d.units));
+
+    // Reset form & foto agar siap untuk input berikutnya
+    removeGpsOldPhoto();
+    removeGpsNewImeiPhoto();
+    removeGpsPositionPhoto();
+    resetGpsRealtimeCheckState();
+    const catEl = document.getElementById("gps-catatan-teknis");
+    if (catEl) catEl.value = "";
+    clearGpsKendaraanSearchSelection();
+    clearGpsImeiSearchSelection();
+    populateGpsDealerDropdown();
+    populateIdleImeiOptions();
+
+    openSummaryModal("Laporan Berhasil Dibuat!", "Data tersimpan ke database & siap disalin ke clipboard", waText, "bg-emerald-600");
   } catch (err) {
     console.error("handleGpsSubmit error:", err);
     alert("Gagal menyimpan Maintenance GPS: " + (err?.message || err));
@@ -11939,28 +12424,314 @@ async function handleGpsSubmit(e) {
 function isUnitEligibleForFacMonitoring(u) {
   if (!u) return false;
   const cStatus = String(u.contract_status || "").trim().toUpperCase();
+  const gpsStatusRaw = String(u.gps_status || "").trim().toLowerCase();
+
+  // Fasilitas yang sudah ditandai "Tidak Pasang" (1x di awal) tidak wajib dimonitor lagi
+  if (gpsStatusRaw.includes("tidak pasang")) {
+    return false;
+  }
+
   const gpsInstalled = isUnitGpsInstalled(u);
 
-  // 1. Status LIVE: Selalu masuk monitoring
-  if (cStatus.includes("LIVE")) {
+  // 1. Status LIVE / EXTEND: Selalu masuk monitoring (ON PROCESS, CANCEL, REPO tidak masuk)
+  if (cStatus.includes("LIVE") || cStatus.includes("EXTEND")) {
     return true;
   }
 
-  // 2. Status EXPIRED: HANYA MASUK jika GPS MASIH TERPASANG
+  // 2. Status EXPIRED: HANYA MASUK jika GPS MASIH TERPASANG (Belum Dilepas)
   if (cStatus.includes("EXPIRED")) {
     return gpsInstalled;
   }
 
-  // Status kontrak lainnya (SELESAI, LUNAS, BATAL, dsb) tidak masuk monitoring
   return false;
 }
 
+let FAC_MCEASY_TRACKING_MAP = new Map();
+let FAC_MCEASY_LAST_SYNCED_AT = null;
+let FAC_LATEST_RESPONSES_MAP = new Map(); // no_fasilitas -> latest row from tr_gps_daily_responses
+let FAC_ACTIVE_BRANCH_FILTER = "ALL";
+let FAC_ASSIGNED_AREA_IDS = new Set(); // id_area di m_cover_area dimana user ini adalah pic_fac_id
+let FAC_ASSIGNED_AREA_NAMES = new Set(); // nama_area (lowercase) dimana user ini adalah pic_fac_id
+
+function syncFacAssignedCoverAreasFromActiveCache() {
+  FAC_ASSIGNED_AREA_IDS = new Set();
+  FAC_ASSIGNED_AREA_NAMES = new Set();
+  const empId = CURRENT_USER?.id || CURRENT_USER?.employee_id || null;
+  if (!empId || !Array.isArray(ACTIVE_USER_COVER_AREAS)) return;
+  ACTIVE_USER_COVER_AREAS.forEach(a => {
+    if (a.pic_fac_id && String(a.pic_fac_id) === String(empId)) {
+      if (a.id_area) FAC_ASSIGNED_AREA_IDS.add(String(a.id_area));
+      if (a.nama_area) FAC_ASSIGNED_AREA_NAMES.add(String(a.nama_area).trim().toLowerCase());
+    }
+  });
+}
+
+function isUserAssignedFacForItem(item) {
+  if (!item) return false;
+  if (FAC_ASSIGNED_AREA_IDS.size === 0 && FAC_ASSIGNED_AREA_NAMES.size === 0) return false;
+  if (item.cover_area_id && FAC_ASSIGNED_AREA_IDS.has(String(item.cover_area_id))) return true;
+  if (item.area_cover && FAC_ASSIGNED_AREA_NAMES.has(String(item.area_cover).trim().toLowerCase())) return true;
+  return false;
+}
+
+const FAC_COOLDOWN_DAYS = {
+  "7": 1, // Offline: wajib setiap hari
+  "5": 7, // Unit Geser: wajib setiap 7 hari
+  "3": 3, // Belum Dipasang (Akan Dipasang): wajib 3 hari berikutnya
+  "4": 3, // Baterai Lemah: wajib 3 hari berikutnya
+  "6": 3, // Pelepasan: wajib 3 hari berikutnya
+  "2": 3  // Belum Dilepas: wajib 3 hari berikutnya
+};
+
+const FAC_FILTER_DEFS = [
+  { key: "WAJIB", label: "Wajib Ditanggapi", activeCls: "bg-rose-600 text-white border-rose-700", normalCls: "bg-rose-50 text-rose-700 border-rose-200" },
+  { key: "7", label: "Offline", activeCls: "bg-rose-700 text-white border-rose-800", normalCls: "bg-rose-50 text-rose-700 border-rose-200" },
+  { key: "5", label: "Unit Geser", activeCls: "bg-amber-600 text-white border-amber-700", normalCls: "bg-amber-50 text-amber-800 border-amber-200" },
+  { key: "4", label: "Baterai Lemah", activeCls: "bg-orange-600 text-white border-orange-700", normalCls: "bg-orange-50 text-orange-800 border-orange-200" },
+  { key: "6", label: "Pelepasan", activeCls: "bg-purple-700 text-white border-purple-800", normalCls: "bg-purple-50 text-purple-800 border-purple-200" },
+  { key: "3", label: "Belum Pasang", activeCls: "bg-sky-700 text-white border-sky-800", normalCls: "bg-sky-50 text-sky-800 border-sky-200" },
+  { key: "2", label: "Belum Dilepas", activeCls: "bg-indigo-700 text-white border-indigo-800", normalCls: "bg-indigo-50 text-indigo-800 border-indigo-200" },
+  { key: "NORMAL", label: "Normal", activeCls: "bg-emerald-700 text-white border-emerald-800", normalCls: "bg-emerald-50 text-emerald-700 border-emerald-200" }
+];
+
+function getTodayWibDateStr() {
+  const now = new Date();
+  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  return wib.toISOString().slice(0, 10);
+}
+
+function diffDaysBetweenYmd(olderYmd, newerYmd) {
+  if (!olderYmd || !newerYmd) return 9999;
+  const d1 = new Date(`${olderYmd}T00:00:00Z`).getTime();
+  const d2 = new Date(`${newerYmd}T00:00:00Z`).getTime();
+  if (isNaN(d1) || isNaN(d2)) return 9999;
+  return Math.floor((d2 - d1) / (1000 * 60 * 60 * 24));
+}
+
+function addDaysYmd(ymd, days) {
+  if (!ymd) return "";
+  const d = new Date(`${ymd}T00:00:00Z`);
+  if (isNaN(d.getTime())) return "";
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function evaluateFacItemStatusAndCooldown(item) {
+  item.can_respond_as_fac = isUserAssignedFacForItem(item);
+  const cleanImei = String(item.imei || "").replace(/\s+/g, "").trim();
+  const t = cleanImei ? FAC_MCEASY_TRACKING_MAP.get(cleanImei) : null;
+  item.telemetry = t || null;
+
+  // 1. Hitung 100% status concern secara otomatis dari kontrak + telemetri McEasy
+  const autoCodes = [];
+
+  if (item.status_kontrak === "LIVE" && !item.gps_installed) {
+    autoCodes.push("3"); // Belum Pasang
+  }
+  if (item.status_kontrak === "EXPIRED" && item.gps_installed) {
+    autoCodes.push("2"); // Belum Dilepas
+  }
+  if (t) {
+    const tCodes = Array.isArray(t.auto_status_codes) ? t.auto_status_codes : [];
+    if (t.is_low_battery || tCodes.includes("4")) autoCodes.push("4"); // Baterai Lemah
+    if (t.is_out_of_geofence || tCodes.includes("5")) autoCodes.push("5"); // Unit Geser
+    if (t.has_removal_alert || tCodes.includes("6")) autoCodes.push("6"); // Pelepasan
+    if (t.is_offline || tCodes.includes("7")) autoCodes.push("7"); // Offline
+  }
+
+  item.status_codes = Array.from(new Set(autoCodes));
+
+  // 2. Evaluasi apakah unit WAJIB ditanggapi hari ini berdasarkan aturan cooldown
+  const todayStr = getTodayWibDateStr();
+  const key = String(item.no_fasilitas || item.nopol || "").trim().toUpperCase();
+  const latestResp = FAC_LATEST_RESPONSES_MAP.get(key) || null;
+  item.latest_response = latestResp;
+
+  if (item.status_codes.length === 0) {
+    item.needs_response_today = false;
+    item.responded_valid = false;
+    item.next_due_date = null;
+    item.catatan = "";
+    item.plan_date = "";
+    return;
+  }
+
+  // Ambil cooldown terketat (minimum hari) dari semua concern aktif pada unit ini
+  let minCooldown = 999;
+  item.status_codes.forEach(c => {
+    const cd = FAC_COOLDOWN_DAYS[c] || 3;
+    if (cd < minCooldown) minCooldown = cd;
+  });
+  if (minCooldown === 999) minCooldown = 3;
+  item.required_cooldown_days = minCooldown;
+
+  if (latestResp && latestResp.response_date) {
+    const daysAgo = diffDaysBetweenYmd(latestResp.response_date, todayStr);
+    const respCodes = Array.isArray(latestResp.concern_codes) ? latestResp.concern_codes : [];
+    const hasNewConcern = item.status_codes.some(c => !respCodes.includes(c));
+    const isWithinCooldown = daysAgo < minCooldown && !hasNewConcern;
+
+    item.responded_valid = isWithinCooldown;
+    item.needs_response_today = !isWithinCooldown;
+    item.next_due_date = addDaysYmd(latestResp.response_date, minCooldown);
+    item.catatan = latestResp.keterangan || "";
+    item.plan_date = latestResp.plan_date || "";
+    item.action_choice = latestResp.action_choice || "";
+  } else {
+    item.responded_valid = false;
+    item.needs_response_today = true;
+    item.next_due_date = todayStr;
+    item.catatan = "";
+    item.plan_date = "";
+    item.action_choice = "";
+  }
+}
+
+function applyMcEasyTelemetryToFacData() {
+  if (!Array.isArray(FAC_GPS_MONITORING_DATA)) return;
+  FAC_GPS_MONITORING_DATA.forEach(item => evaluateFacItemStatusAndCooldown(item));
+}
+
+async function loadFacMcEasyTrackingFromSupabase() {
+  if (!supabaseClient) return;
+  const infoEl = document.getElementById("fac-mceasy-sync-info");
+  try {
+    // Pastikan ID karyawan (hr_employees.id) ter-resolve agar pengecekan pic_fac_id akurat
+    let employeeId = CURRENT_USER?.id || CURRENT_USER?.employee_id || null;
+    if (!employeeId && CURRENT_USER && (CURRENT_USER.nip || CURRENT_USER.user_id)) {
+      let empQ = supabaseClient.from("hr_employees").select("id").limit(1);
+      empQ = CURRENT_USER.nip ? empQ.eq("nip", CURRENT_USER.nip) : empQ.eq("user_id", CURRENT_USER.user_id);
+      const { data: empData } = await empQ;
+      if (empData && empData.length > 0) {
+        employeeId = empData[0].id;
+        CURRENT_USER.id = employeeId;
+        CURRENT_USER.employee_id = employeeId;
+      }
+    }
+
+    const facAreaPromise = employeeId
+      ? supabaseClient
+          .from("m_cover_area")
+          .select("id_area, nama_area, pic_fac_id")
+          .eq("pic_fac_id", employeeId)
+          .eq("is_active", true)
+      : Promise.resolve({ data: [], error: null });
+
+    const [trackRes, respRes, facAreaRes] = await Promise.all([
+      supabaseClient
+        .from("vehicles_tracking")
+        .select("vehicle_id,imei,plate_number,latitude,longitude,battery,signal_strength,motion_status,gps_updated_at,synced_at,is_offline,offline_reason,is_low_battery,is_out_of_geofence,nearest_geofence_label,distance_from_geofence_m,has_removal_alert,removal_alert_at,km_today,km_daily_avg,gmaps_url,auto_status_codes")
+        .limit(500),
+      supabaseClient
+        .from("tr_gps_daily_responses")
+        .select("*")
+        .order("response_date", { ascending: false })
+        .order("updated_at", { ascending: false })
+        .limit(1000),
+      facAreaPromise
+    ]);
+
+    // Kunci tanggapan strictly untuk PIC yang di-assign sebagai pic_fac_id di m_cover_area
+    FAC_ASSIGNED_AREA_IDS = new Set();
+    FAC_ASSIGNED_AREA_NAMES = new Set();
+    if (!facAreaRes.error && Array.isArray(facAreaRes.data)) {
+      facAreaRes.data.forEach(a => {
+        if (a.id_area) FAC_ASSIGNED_AREA_IDS.add(String(a.id_area));
+        if (a.nama_area) FAC_ASSIGNED_AREA_NAMES.add(String(a.nama_area).trim().toLowerCase());
+      });
+    }
+
+    if (trackRes.error) {
+      console.warn("loadFacMcEasyTrackingFromSupabase warning:", trackRes.error.message);
+      if (infoEl) infoEl.innerText = "Belum tersinkronisasi (klik Sync)";
+    } else {
+      FAC_MCEASY_TRACKING_MAP = new Map();
+      let latestSync = null;
+      (trackRes.data || []).forEach(row => {
+        const cleanImei = String(row.imei || "").replace(/\s+/g, "").trim();
+        if (cleanImei) FAC_MCEASY_TRACKING_MAP.set(cleanImei, row);
+        if (row.synced_at && (!latestSync || new Date(row.synced_at) > new Date(latestSync))) {
+          latestSync = row.synced_at;
+        }
+      });
+      FAC_MCEASY_LAST_SYNCED_AT = latestSync;
+
+      if (infoEl) {
+        infoEl.innerText = latestSync
+          ? `Update: ${formatGpsTimeWib(latestSync)} • Auto 30 mnt`
+          : "Belum ada data sync • Klik Sync";
+      }
+    }
+
+    FAC_LATEST_RESPONSES_MAP = new Map();
+    if (!respRes.error && Array.isArray(respRes.data)) {
+      respRes.data.forEach(r => {
+        const key = String(r.no_fasilitas || r.nopol || "").trim().toUpperCase();
+        if (key && !FAC_LATEST_RESPONSES_MAP.has(key)) {
+          FAC_LATEST_RESPONSES_MAP.set(key, r);
+        }
+      });
+    }
+
+    applyMcEasyTelemetryToFacData();
+    renderLegendFilters();
+    renderFacGpsList(document.getElementById("fac-search-input")?.value || "");
+  } catch (err) {
+    console.warn("loadFacMcEasyTrackingFromSupabase error:", err);
+  }
+}
+
+async function triggerFacMcEasySyncNow() {
+  const btn = document.getElementById("btn-fac-sync-mceasy");
+  const infoEl = document.getElementById("fac-mceasy-sync-info");
+  const origHtml = btn ? btn.innerHTML : "";
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Sync...</span>';
+  }
+  if (infoEl) infoEl.innerText = "Menarik data live & alert dari McEasy...";
+
+  try {
+    const res = await fetch("/api/sync-mceasy", { method: "POST" });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.message || `HTTP ${res.status}`);
+    }
+    await loadFacMcEasyTrackingFromSupabase();
+    if (typeof showToast === "function") {
+      const s = json.summary || {};
+      showToast(`Sync McEasy selesai! ${s.total_vehicles || 0} unit diperbarui (Offline: ${s.offline_count || 0}, Geser: ${s.out_of_geofence_count || 0}, Baterai Lemah: ${s.low_battery_count || 0}).`, "success");
+    }
+  } catch (err) {
+    console.error("triggerFacMcEasySyncNow error:", err);
+    if (infoEl) infoEl.innerText = "Gagal sync: " + (err.message || err);
+    alert("Gagal sinkronisasi McEasy: " + (err.message || err));
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
 function initFacMonitoringData() {
-  // 1. Filter dealers strictly by cover area PIC (berlaku untuk semua role: Admin, Super Admin, PIC)
+  syncFacAssignedCoverAreasFromActiveCache();
   const coveredDealers = (APP_STATE.dealers || []).filter(d => isDealerInUserCoverArea(d));
   const allowedDealerNames = new Set(coveredDealers.map(d => String(d.dealer_name).trim().toLowerCase()));
 
-  // 2. Filter units: must belong to allowed dealers AND be eligible (LIVE or EXPIRED with GPS)
+  const dealerMetaMap = new Map();
+  (APP_STATE.dealers || []).forEach(d => {
+    const k = String(d.dealer_name || "").trim().toLowerCase();
+    if (k) {
+      dealerMetaMap.set(k, {
+        cabang: d.cabang ? String(d.cabang).trim() : "",
+        cover_area_id: d.cover_area_id || null,
+        area_cover: d.area_cover ? String(d.area_cover).trim() : ""
+      });
+    }
+  });
+
   const eligibleUnits = (APP_STATE.units || []).filter(u => {
     if (allowedDealerNames.size > 0 && !allowedDealerNames.has(String(u.dealer_name).trim().toLowerCase())) {
       return false;
@@ -11968,54 +12739,101 @@ function initFacMonitoringData() {
     return isUnitEligibleForFacMonitoring(u);
   });
 
-  // 3. Map to FAC_GPS_MONITORING_DATA
+  FAC_ACTIVE_BRANCH_FILTER = "ALL";
   FAC_GPS_MONITORING_DATA = eligibleUnits.map((u, i) => {
-    let codes = [];
-    const gpsStatusRaw = String(u.gps_status || "").trim().toLowerCase();
-    if (gpsStatusRaw.includes("tidak pasang")) codes.push("1");
-    if (gpsStatusRaw.includes("belum lepas")) codes.push("2");
-    if (gpsStatusRaw.includes("belum pasang")) codes.push("3");
-    if (gpsStatusRaw.includes("baterai lemah")) codes.push("4");
-    if (gpsStatusRaw.includes("geser")) codes.push("5");
-    if (gpsStatusRaw.includes("pelepasan")) codes.push("6");
-    if (gpsStatusRaw.includes("offline")) codes.push("7");
-
     const cStatus = String(u.contract_status || "LIVE").toUpperCase();
-    const normalizedContractStatus = cStatus.includes("EXPIRED") ? "EXPIRED" : (cStatus.includes("LIVE") ? "LIVE" : cStatus);
+    const normalizedContractStatus = cStatus.includes("EXPIRED") ? "EXPIRED" : "LIVE";
+    const dKey = String(u.dealer_name || "").trim().toLowerCase();
+    const dMeta = dealerMetaMap.get(dKey) || {};
+    const cabangName = dMeta.cabang || u.cabang || u.branch || "-";
 
     return {
-      id: `U-${String(i + 1).padStart(3, '0')}`,
+      id: `U-${String(i + 1).padStart(3, "0")}`,
       no_fasilitas: u.no_fasilitas || "",
       dealer: u.dealer_name,
+      cabang: cabangName,
+      cover_area_id: dMeta.cover_area_id || u.cover_area_id || null,
+      area_cover: dMeta.area_cover || u.area_cover || "",
+      can_respond_as_fac: false,
       asset_desc: `${u.unit} (${u.nopol})`,
+      unit_name: u.unit || "",
       nopol: u.nopol,
       imei: u.imei_gps || u.imei || "",
       status_kontrak: normalizedContractStatus,
       gps_installed: isUnitGpsInstalled(u),
-      status_codes: codes,
-      catatan: ""
+      status_codes: [],
+      catatan: "",
+      plan_date: "",
+      action_choice: "",
+      needs_response_today: false,
+      responded_valid: false,
+      next_due_date: null,
+      latest_response: null,
+      telemetry: null
     };
   });
+
+  applyMcEasyTelemetryToFacData();
+  populateFacBranchFilterOptions();
+  renderLegendFilters();
+  loadFacMcEasyTrackingFromSupabase();
+}
+
+function populateFacBranchFilterOptions() {
+  const sel = document.getElementById("fac-branch-filter");
+  if (!sel) return;
+  const branchCounts = new Map();
+  (FAC_GPS_MONITORING_DATA || []).forEach(u => {
+    const b = String(u.cabang || "-").trim();
+    if (b && b !== "-") branchCounts.set(b, (branchCounts.get(b) || 0) + 1);
+  });
+  const sortedBranches = Array.from(branchCounts.keys()).sort((a, b) => a.localeCompare(b));
+  const totalAll = (FAC_GPS_MONITORING_DATA || []).length;
+  sel.innerHTML =
+    `<option value="ALL">Semua Cabang (${totalAll})</option>` +
+    sortedBranches.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)} (${branchCounts.get(b)})</option>`).join("");
+  sel.value = sortedBranches.includes(FAC_ACTIVE_BRANCH_FILTER) ? FAC_ACTIVE_BRANCH_FILTER : "ALL";
+}
+
+function setFacBranchFilter(branchVal) {
+  FAC_ACTIVE_BRANCH_FILTER = branchVal || "ALL";
+  renderLegendFilters();
+  filterFacReportList();
+}
+
+function getFacBaseFilteredList() {
+  let list = FAC_GPS_MONITORING_DATA || [];
+  if (FAC_ACTIVE_BRANCH_FILTER !== "ALL") list = list.filter(u => String(u.cabang || "").trim() === FAC_ACTIVE_BRANCH_FILTER);
+  if (FAC_ACTIVE_CONTRACT_FILTER !== "ALL") list = list.filter(u => u.status_kontrak === FAC_ACTIVE_CONTRACT_FILTER);
+  return list;
+}
+
+function countFacUnitsByFilterKey(key) {
+  const list = getFacBaseFilteredList();
+  if (key === "WAJIB") return list.filter(u => u.needs_response_today).length;
+  if (key === "NORMAL") return list.filter(u => u.status_codes.length === 0).length;
+  return list.filter(u => u.status_codes.includes(key)).length;
 }
 
 function renderLegendFilters() {
   const container = document.getElementById("legend-filter-container");
   if (!container) return;
 
-  container.innerHTML = ["1", "2", "3", "4", "5", "6", "7"].map(code => {
-    const isFilterActive = FAC_SELECTED_STATUS_FILTERS.includes(code);
-    const activeCls = isFilterActive
-      ? `${STATUS_MAP[code].activeBg} ring-2 ring-slate-900 font-black shadow-sm`
-      : `${STATUS_MAP[code].normalBg} font-semibold opacity-90`;
+  container.innerHTML = FAC_FILTER_DEFS.map(def => {
+    const isFilterActive = FAC_SELECTED_STATUS_FILTERS.includes(def.key);
+    const cnt = countFacUnitsByFilterKey(def.key);
+    const cls = isFilterActive
+      ? `${def.activeCls} ring-2 ring-slate-900 shadow-xs`
+      : `${def.normalCls} opacity-95`;
 
     return `
-      <button type="button" onclick="toggleStatusFilter('${code}')" 
-              class="p-1 sm:p-1.5 rounded-xl border flex items-center justify-center space-x-1 min-h-[30px] transition cursor-pointer ${activeCls}">
-        <span class="w-3.5 h-3.5 rounded-full text-center leading-3.5 text-[8px] font-black shrink-0 ${isFilterActive ? 'bg-white text-slate-900' : 'bg-slate-700 text-white'}">${code}</span>
-        <span class="text-[8px] sm:text-[9.5px] font-bold leading-[1.1] text-center whitespace-normal break-words">${STATUS_MAP[code].short}</span>
+      <button type="button" onclick="toggleStatusFilter('${def.key}')"
+              class="px-2.5 py-1 rounded-full border text-[10px] font-bold flex items-center space-x-1 transition cursor-pointer ${cls}">
+        <span>${def.label}</span>
+        <span class="px-1.5 py-0.2 rounded-full text-[9px] font-black ${isFilterActive ? 'bg-white/25 text-white' : 'bg-white/80 text-slate-800'}">${cnt}</span>
       </button>
     `;
-  }).join('');
+  }).join("");
 }
 
 function toggleStatusFilter(code) {
@@ -12030,23 +12848,31 @@ function toggleStatusFilter(code) {
 
 function clearAllStatusFilters() {
   FAC_SELECTED_STATUS_FILTERS = [];
+  FAC_ACTIVE_BRANCH_FILTER = "ALL";
+  FAC_ACTIVE_CONTRACT_FILTER = "ALL";
+  const branchSel = document.getElementById("fac-branch-filter");
+  if (branchSel) branchSel.value = "ALL";
+  const searchInp = document.getElementById("fac-search-input");
+  if (searchInp) searchInp.value = "";
+  setFacContractFilter("ALL");
   renderLegendFilters();
   filterFacReportList();
 }
 
 function setFacContractFilter(status) {
   FAC_ACTIVE_CONTRACT_FILTER = status;
-  document.querySelectorAll('.fac-filter-btn').forEach(btn => {
-    btn.classList.remove('bg-slate-900', 'text-white');
-    btn.classList.add('bg-slate-100', 'text-slate-600');
+  document.querySelectorAll(".fac-filter-btn").forEach(btn => {
+    btn.classList.remove("bg-slate-900", "text-white");
+    btn.classList.add("bg-slate-100", "text-slate-600");
   });
 
-  const btnMap = { 'ALL': 'filter-btn-all', 'LIVE': 'filter-btn-live', 'EXPIRED': 'filter-btn-expired' };
+  const btnMap = { ALL: "filter-btn-all", LIVE: "filter-btn-live", EXPIRED: "filter-btn-expired" };
   const activeBtn = document.getElementById(btnMap[status]);
   if (activeBtn) {
-    activeBtn.classList.replace('bg-slate-100', 'bg-slate-900');
-    activeBtn.classList.replace('text-slate-600', 'text-white');
+    activeBtn.classList.replace("bg-slate-100", "bg-slate-900");
+    activeBtn.classList.replace("text-slate-600", "text-white");
   }
+  renderLegendFilters();
   filterFacReportList();
 }
 
@@ -12055,31 +12881,90 @@ function filterFacReportList() {
   renderFacGpsList(keyword);
 }
 
+function updateFacMandatorySummaryUI() {
+  const totalNeedsAll = FAC_GPS_MONITORING_DATA.filter(u => u.needs_response_today).length;
+  const myFacUnits = FAC_GPS_MONITORING_DATA.filter(u => u.can_respond_as_fac);
+  const canSubmitAsFac = myFacUnits.length > 0;
+  const myNeeds = myFacUnits.filter(u => u.needs_response_today).length;
+  const myConcerns = myFacUnits.filter(u => u.status_codes.length > 0).length;
+  const myDone = myConcerns - myNeeds;
+
+  const badgeEl = document.getElementById("fac-mandatory-progress-badge");
+  if (badgeEl) {
+    if (totalNeedsAll > 0) {
+      badgeEl.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 shrink-0";
+      badgeEl.innerText = `${totalNeedsAll} Wajib Ditanggapi`;
+    } else {
+      badgeEl.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 shrink-0";
+      badgeEl.innerText = "✓ Semua Tanggapan Lengkap";
+    }
+  }
+
+  const submitBtn = document.getElementById("btn-submit-fac");
+  const submitLabel = document.getElementById("btn-submit-fac-label");
+  if (submitBtn) {
+    if (!canSubmitAsFac) {
+      submitBtn.disabled = true;
+      submitBtn.className = "w-full py-3.5 bg-slate-200 text-slate-500 font-bold rounded-2xl text-xs sm:text-sm shadow-sm flex items-center justify-center space-x-2 cursor-not-allowed";
+      const iconEl = submitBtn.querySelector("i");
+      if (iconEl) iconEl.className = "fa-solid fa-lock";
+    } else {
+      submitBtn.disabled = false;
+      submitBtn.className = "w-full py-3.5 bg-cyan-800 hover:bg-cyan-900 text-white font-bold rounded-2xl text-xs sm:text-sm shadow-xl flex items-center justify-center space-x-2 transition cursor-pointer";
+      const iconEl = submitBtn.querySelector("i");
+      if (iconEl) iconEl.className = "fa-solid fa-paper-plane";
+    }
+  }
+  if (submitLabel) {
+    if (!canSubmitAsFac) {
+      submitLabel.innerText = "Mode Pantau • Khusus PIC FAC Cover Area";
+    } else {
+      submitLabel.innerText =
+        myNeeds > 0
+          ? `Submit Laporan GPS (${myDone}/${myConcerns} Ditanggapi • ${myNeeds} Wajib)`
+          : "Submit Laporan GPS Harian & Trigger Priority";
+    }
+  }
+}
+
 function renderFacGpsList(keyword = "") {
   const container = document.getElementById("fac-vehicle-list-container");
   if (!container) return;
   container.innerHTML = "";
 
-  let list = FAC_GPS_MONITORING_DATA;
-  if (FAC_ACTIVE_CONTRACT_FILTER !== "ALL") {
-    list = list.filter(item => item.status_kontrak === FAC_ACTIVE_CONTRACT_FILTER);
-  }
+  updateFacMandatorySummaryUI();
+
+  let list = [...getFacBaseFilteredList()];
   if (keyword) {
     list = list.filter(item =>
       item.dealer.toLowerCase().includes(keyword) ||
-      item.asset_desc.toLowerCase().includes(keyword)
+      String(item.cabang || "").toLowerCase().includes(keyword) ||
+      item.asset_desc.toLowerCase().includes(keyword) ||
+      (item.nopol || "").toLowerCase().includes(keyword) ||
+      (item.imei || "").toLowerCase().includes(keyword)
     );
   }
   if (FAC_SELECTED_STATUS_FILTERS.length > 0) {
     list = list.filter(item =>
-      FAC_SELECTED_STATUS_FILTERS.some(code => item.status_codes.includes(code))
+      FAC_SELECTED_STATUS_FILTERS.some(key => {
+        if (key === "WAJIB") return item.needs_response_today;
+        if (key === "NORMAL") return item.status_codes.length === 0;
+        return item.status_codes.includes(key);
+      })
     );
   }
 
-  // Update summary count element
+  // Urutkan otomatis: Wajib Ditanggapi paling atas, lalu yang punya concern, lalu Normal
+  list.sort((a, b) => {
+    const scoreA = a.needs_response_today ? 0 : (a.status_codes.length > 0 ? 1 : 2);
+    const scoreB = b.needs_response_today ? 0 : (b.status_codes.length > 0 ? 1 : 2);
+    if (scoreA !== scoreB) return scoreA - scoreB;
+    return String(a.dealer).localeCompare(String(b.dealer));
+  });
+
   const countEl = document.getElementById("fac-unit-count-summary");
   if (countEl) {
-    countEl.innerText = `Menampilkan ${list.length} Unit (${FAC_GPS_MONITORING_DATA.length} Terdaftar)`;
+    countEl.innerText = `Menampilkan ${list.length} dari ${FAC_GPS_MONITORING_DATA.length} Unit`;
   }
 
   if (list.length === 0) {
@@ -12094,119 +12979,424 @@ function renderFacGpsList(keyword = "") {
 
   list.forEach(item => {
     const card = document.createElement("div");
-    card.className = "bg-white p-3 rounded-2xl border border-slate-200 shadow-sm space-y-2";
-    const hasCodes = item.status_codes.length > 0;
+    const hasConcern = item.status_codes.length > 0;
+    const borderCls = item.needs_response_today
+      ? "border-rose-300 bg-white ring-1 ring-rose-100"
+      : (hasConcern ? "border-amber-200 bg-white" : "border-slate-200 bg-white");
+    card.className = `p-3 rounded-2xl border shadow-xs space-y-2 ${borderCls}`;
+
+    const t = item.telemetry;
+    const bat = t && t.battery !== null && t.battery !== undefined ? Number(t.battery) : null;
+    const kmToday = t ? Number(t.km_today || 0).toFixed(1) : "0.0";
+    const kmAvg = t ? Number(t.km_daily_avg || 0).toFixed(1) : "0.0";
+
+    // Baris Kanan 1: Online/Offline | Baterai
+    const connBadge = t
+      ? `<span class="px-1.5 py-0.5 rounded-md border font-bold ${t.is_offline ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}">${t.is_offline ? 'OFFLINE' : 'ONLINE'}</span>`
+      : `<span class="px-1.5 py-0.5 rounded-md border bg-slate-100 text-slate-500 border-slate-200 font-semibold">${item.gps_installed ? 'No Sync' : 'Tanpa GPS'}</span>`;
+
+    const batBadge = t
+      ? `<span class="px-1.5 py-0.5 rounded-md border font-bold ${t.is_low_battery ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}"><i class="fa-solid fa-battery-${bat !== null && bat < 30 ? 'quarter' : 'three-quarters'} mr-0.5"></i>${bat !== null ? bat + '%' : '-'}</span>`
+      : "";
+
+    // Baris Kanan 2: Posisi Unit | GMaps
+    let posBadge = "";
+    if (t && t.distance_from_geofence_m !== null && t.distance_from_geofence_m !== undefined) {
+      const distTxt = t.distance_from_geofence_m < 1000
+        ? `${t.distance_from_geofence_m}m`
+        : `${(t.distance_from_geofence_m / 1000).toFixed(1)}km`;
+      posBadge = t.is_out_of_geofence
+        ? `<span class="px-1.5 py-0.5 rounded-md border bg-amber-100 text-amber-800 border-amber-200 font-bold">Geser ${distTxt}</span>`
+        : `<span class="px-1.5 py-0.5 rounded-md border bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold">Di Dealer ${distTxt}</span>`;
+    } else if (t) {
+      posBadge = `<span class="px-1.5 py-0.5 rounded-md border bg-slate-100 text-slate-500 border-slate-200 font-semibold">No Geofence</span>`;
+    }
+
+    const gmapsBtn = t && t.gmaps_url
+      ? `<a href="${t.gmaps_url}" target="_blank" rel="noopener" class="px-1.5 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold inline-flex items-center space-x-0.5 transition"><i class="fa-solid fa-location-dot text-cyan-300"></i><span>GMaps</span></a>`
+      : "";
+
+    // Baris Kanan 3: Pelepasan | Belum Pasang / Belum Dilepas
+    const specialBadges = [];
+    if (item.status_codes.includes("6")) {
+      specialBadges.push(`<span class="px-1.5 py-0.5 rounded-md bg-purple-700 text-white font-bold">Pelepasan</span>`);
+    }
+    if (item.status_codes.includes("3")) {
+      specialBadges.push(`<span class="px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-800 border border-sky-200 font-bold">Belum Pasang</span>`);
+    }
+    if (item.status_codes.includes("2")) {
+      specialBadges.push(`<span class="px-1.5 py-0.5 rounded-md bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold">Belum Dilepas</span>`);
+    }
+
+    // Footer Aksi Tanggapan (khusus unit yang punya concern; tombol hanya untuk PIC FAC yang di-assign di Setting Cover Area)
+    let actionFooterHtml = "";
+    if (hasConcern) {
+      if (item.needs_response_today) {
+        const rightActionHtml = item.can_respond_as_fac
+          ? `<button type="button" onclick="openFacResponseModal('${item.id}')"
+              class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold shadow-xs shrink-0 flex items-center space-x-1 transition cursor-pointer">
+              <i class="fa-solid fa-pen-to-square"></i>
+              <span>Isi Tanggapan</span>
+            </button>`
+          : `<span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-bold shrink-0 inline-flex items-center space-x-1" title="Hanya PIC FAC pada Setting Cover Area mitra ini yang dapat mengisi tanggapan">
+              <i class="fa-solid fa-lock text-[9px]"></i>
+              <span>Khusus PIC FAC</span>
+            </span>`;
+
+        actionFooterHtml = `
+          <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+            <span class="text-[10px] font-bold text-rose-700 flex items-center space-x-1 truncate">
+              <i class="fa-solid fa-circle-exclamation shrink-0"></i>
+              <span class="truncate">Wajib tanggapan (${item.status_codes.map(c => STATUS_MAP[c]?.short || c).join(", ")})</span>
+            </span>
+            ${rightActionHtml}
+          </div>
+        `;
+      } else {
+        const planInfo = item.plan_date ? `Plan: ${item.plan_date}` : "";
+        const ketPreview = item.catatan ? escapeHtml(item.catatan) : (item.action_choice || "Tanggapan tersimpan");
+        const editBtnHtml = item.can_respond_as_fac
+          ? `<button type="button" onclick="openFacResponseModal('${item.id}')"
+              class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold shrink-0 transition cursor-pointer">
+              Ubah
+            </button>`
+          : `<span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-[9px] font-bold shrink-0 inline-flex items-center space-x-1">
+              <i class="fa-solid fa-lock text-[8px]"></i>
+              <span>View Only</span>
+            </span>`;
+
+        actionFooterHtml = `
+          <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1 text-[10px] text-emerald-800">
+              <div class="font-bold flex items-center space-x-1">
+                <i class="fa-solid fa-circle-check text-emerald-600 shrink-0"></i>
+                <span class="truncate">Ditanggapi${planInfo ? " • " + planInfo : ""}</span>
+                ${item.next_due_date ? `<span class="text-[9px] text-slate-400 font-semibold shrink-0">(Ulang: ${item.next_due_date})</span>` : ""}
+              </div>
+              <p class="text-[10px] text-slate-600 truncate pl-3.5">${ketPreview}</p>
+            </div>
+            ${editBtnHtml}
+          </div>
+        `;
+      }
+    }
 
     card.innerHTML = `
-      <!-- Baris 1: Nama Mitra + Status Kontrak | Kode Status 1 2 3 4 -->
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center space-x-1.5 min-w-0 flex-1">
-          <span class="font-bold text-xs text-slate-900 truncate">${item.dealer}</span>
-          <span class="text-[8px] px-1.5 py-0.5 rounded font-bold shrink-0 ${item.status_kontrak === 'LIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}">${item.status_kontrak}</span>
+      <div class="flex items-start justify-between gap-2">
+        <!-- Sisi Kiri: Mitra, Kontrak, Mobil/Nopol, Perjalanan -->
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="font-extrabold text-xs text-slate-900 truncate max-w-[160px] sm:max-w-none">${escapeHtml(item.dealer)}</span>
+            <span class="text-[8px] px-1.5 py-0.5 rounded font-bold shrink-0 ${item.status_kontrak === 'LIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${item.status_kontrak}</span>
+            ${item.cabang && item.cabang !== "-" ? `<span class="text-[8px] px-1.5 py-0.5 rounded font-bold shrink-0 bg-slate-100 text-slate-600 border border-slate-200">${escapeHtml(item.cabang)}</span>` : ""}
+          </div>
+          <p class="text-[11px] font-semibold text-slate-700 leading-tight truncate">${escapeHtml(item.unit_name || item.asset_desc)}</p>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-500">
+            <span class="font-mono font-bold text-slate-700">${escapeHtml(item.nopol || "-")}</span>
+            ${t ? `<span class="text-sky-700 font-semibold"><i class="fa-solid fa-road mr-0.5 text-[9px]"></i>${kmToday} km <span class="text-slate-400 font-normal">(Avg ${kmAvg})</span></span>` : ""}
+          </div>
         </div>
 
-        <div class="flex items-center space-x-1 shrink-0">
-          ${["1", "2", "3", "4"].map(code => {
-      const isSelected = item.status_codes.includes(code);
-      const activeCls = isSelected ? STATUS_MAP[code].activeBg : `bg-slate-50 border-slate-200 ${STATUS_MAP[code].normalBg}`;
-      return `
-              <button type="button" 
-                      onclick="onFacCodeToggle('${item.id}', '${code}')" 
-                      class="w-6 h-6 rounded-lg text-[10px] font-black border flex items-center justify-center transition shadow-xs ${activeCls}">
-                ${code}
-              </button>
-            `;
-    }).join('')}
+        <!-- Sisi Kanan: Status GPS Compact (menggantikan tombol 1..7) -->
+        <div class="flex flex-col items-end space-y-1 shrink-0 text-[9.5px]">
+          <div class="flex items-center space-x-1">
+            ${connBadge}
+            ${batBadge}
+          </div>
+          ${(posBadge || gmapsBtn) ? `
+            <div class="flex items-center space-x-1">
+              ${posBadge}
+              ${gmapsBtn}
+            </div>
+          ` : ""}
+          ${specialBadges.length > 0 ? `
+            <div class="flex items-center space-x-1">
+              ${specialBadges.join("")}
+            </div>
+          ` : ""}
         </div>
       </div>
-
-      <!-- Baris 2: Deskripsi Kendaraan / Nopol | Kode Status 5 6 7 -->
-      <div class="flex items-center justify-between gap-2 pt-0.5">
-        <div class="min-w-0 flex-1">
-          <p class="text-[11px] font-medium text-slate-600 truncate">${item.asset_desc}</p>
-        </div>
-
-        <div class="flex items-center space-x-1 shrink-0">
-          ${["5", "6", "7"].map(code => {
-      const isSelected = item.status_codes.includes(code);
-      const activeCls = isSelected ? STATUS_MAP[code].activeBg : `bg-slate-50 border-slate-200 ${STATUS_MAP[code].normalBg}`;
-      return `
-              <button type="button" 
-                      onclick="onFacCodeToggle('${item.id}', '${code}')" 
-                      class="w-6 h-6 rounded-lg text-[10px] font-black border flex items-center justify-center transition shadow-xs ${activeCls}">
-                ${code}
-              </button>
-            `;
-    }).join('')}
-        </div>
-      </div>
-
-      <div id="box-catatan-${item.id}" class="${hasCodes ? '' : 'hidden'} pt-1.5 border-t border-slate-100">
-        <div class="flex items-center justify-between mb-1">
-          <span id="label-status-name-${item.id}" class="text-[10px] font-bold text-slate-700 truncate">
-            Status Terpilih: ${hasCodes ? item.status_codes.map(c => STATUS_MAP[c].name).join(', ') : ''}
-          </span>
-          <button type="button" onclick="resetAllCodes('${item.id}')" class="text-[9px] text-red-500 font-bold hover:underline shrink-0 ml-1">Reset Status</button>
-        </div>
-        <input type="text" id="input-catatan-${item.id}" value="${item.catatan}" oninput="onFacCatatanInput('${item.id}', this.value)" placeholder="Keterangan / catatan khusus (opsional)..." class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-cyan-700" />
-      </div>
+      ${actionFooterHtml}
     `;
     container.appendChild(card);
   });
 }
 
-function resetAllCodes(unitId) {
-  const target = FAC_GPS_MONITORING_DATA.find(u => u.id === unitId);
-  if (target) {
-    target.status_codes = [];
-    target.catatan = "";
+// =========================================================================
+// MODAL POPUP TANGGAPAN GABUNGAN FAC GPS
+// =========================================================================
+function openFacResponseModal(unitId) {
+  const item = FAC_GPS_MONITORING_DATA.find(u => u.id === unitId);
+  if (!item) return;
+  if (!item.can_respond_as_fac) {
+    alert("Tanggapan terkunci. Hanya PIC yang di-assign sebagai FAC di Setting Cover Area untuk mitra ini yang dapat mengisi atau mengubah tanggapan.");
+    return;
   }
-  renderFacGpsList(document.getElementById("fac-search-input")?.value || "");
-}
 
-function onFacCodeToggle(unitId, code) {
-  const target = FAC_GPS_MONITORING_DATA.find(u => u.id === unitId);
-  if (target) {
-    if (target.status_codes.includes(code)) {
-      target.status_codes = target.status_codes.filter(c => c !== code);
+  document.getElementById("fac-resp-unit-id").value = item.id;
+  document.getElementById("fac-resp-modal-title").innerText = `${item.dealer} • ${item.nopol || "-"}`;
+  document.getElementById("fac-resp-modal-subtitle").innerText = item.unit_name || item.asset_desc;
+
+  const badgeBox = document.getElementById("fac-resp-concern-badges");
+  if (badgeBox) {
+    badgeBox.innerHTML = item.status_codes.map(c => {
+      const lbl = STATUS_MAP[c]?.name || c;
+      const cd = FAC_COOLDOWN_DAYS[c] || 3;
+      const cdLabel = cd === 1 ? "Wajib tiap hari" : `Wajib tiap ${cd} hari`;
+      return `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-bold">${escapeHtml(lbl)} <span class="font-normal opacity-80">(${cdLabel})</span></span>`;
+    }).join("");
+  }
+
+  const histBox = document.getElementById("fac-resp-last-history");
+  if (histBox) {
+    if (item.latest_response) {
+      const lr = item.latest_response;
+      histBox.classList.remove("hidden");
+      histBox.innerHTML = `
+        <p class="font-bold text-slate-700"><i class="fa-solid fa-clock-rotate-left mr-1"></i>Tanggapan Terakhir (${lr.response_date}):</p>
+        <p>Plan: <b>${lr.plan_date || "-"}</b> • Keterangan: ${escapeHtml(lr.keterangan || lr.action_choice || "-")}</p>
+      `;
     } else {
-      target.status_codes.push(code);
+      histBox.classList.add("hidden");
+      histBox.innerHTML = "";
     }
   }
-  renderFacGpsList(document.getElementById("fac-search-input")?.value || "");
+
+  const hasBelumPasang = item.status_codes.includes("3");
+  const bpBox = document.getElementById("fac-resp-belum-pasang-box");
+  if (bpBox) bpBox.classList.toggle("hidden", !hasBelumPasang);
+
+  const defaultChoice = item.action_choice === "Tidak Dipasang" ? "Tidak Dipasang" : "Akan Dipasang";
+  document.querySelectorAll('input[name="fac_resp_install_choice"]').forEach(r => {
+    r.checked = r.value === defaultChoice;
+  });
+
+  const onlyPelepasan = item.status_codes.length === 1 && item.status_codes[0] === "6";
+  const ketReq = document.getElementById("fac-resp-ket-req");
+  if (ketReq) ketReq.classList.toggle("hidden", onlyPelepasan);
+
+  const planDateInput = document.getElementById("fac-resp-plan-date");
+  const ketInput = document.getElementById("fac-resp-keterangan");
+  if (planDateInput) planDateInput.value = item.plan_date || getTodayWibDateStr();
+  if (ketInput) ketInput.value = item.catatan || "";
+
+  onFacBelumPasangChoiceChange(hasBelumPasang ? defaultChoice : "Akan Dipasang");
+  document.getElementById("modal-fac-gps-response")?.classList.remove("hidden");
 }
 
-function onFacCatatanInput(unitId, text) {
-  const target = FAC_GPS_MONITORING_DATA.find(u => u.id === unitId);
-  if (target) target.catatan = text;
+function closeFacResponseModal() {
+  document.getElementById("modal-fac-gps-response")?.classList.add("hidden");
+}
+
+function onFacBelumPasangChoiceChange(val) {
+  const planFields = document.getElementById("fac-resp-plan-fields");
+  const hint = document.getElementById("fac-resp-tidak-pasang-hint");
+  const isTidakPasang = val === "Tidak Dipasang";
+  if (planFields) planFields.classList.toggle("hidden", isTidakPasang);
+  if (hint) hint.classList.toggle("hidden", !isTidakPasang);
+}
+
+async function saveFacGpsResponseModal(e) {
+  e.preventDefault();
+  const unitId = document.getElementById("fac-resp-unit-id")?.value;
+  const item = FAC_GPS_MONITORING_DATA.find(u => u.id === unitId);
+  if (!item) return;
+  if (!item.can_respond_as_fac) {
+    alert("Akses ditolak. Hanya PIC FAC yang di-assign di Setting Cover Area untuk mitra ini yang dapat menyimpan tanggapan.");
+    closeFacResponseModal();
+    return;
+  }
+
+  const hasBelumPasang = item.status_codes.includes("3");
+  const choiceEl = document.querySelector('input[name="fac_resp_install_choice"]:checked');
+  const actionChoice = hasBelumPasang && choiceEl ? choiceEl.value : null;
+  const isTidakPasang = actionChoice === "Tidak Dipasang";
+
+  const planDate = document.getElementById("fac-resp-plan-date")?.value || null;
+  const keterangan = (document.getElementById("fac-resp-keterangan")?.value || "").trim();
+  const onlyPelepasan = item.status_codes.length === 1 && item.status_codes[0] === "6";
+
+  if (!isTidakPasang) {
+    if (!planDate) {
+      alert("Tanggal Plan Tindak Lanjut wajib diisi!");
+      document.getElementById("fac-resp-plan-date")?.focus();
+      return;
+    }
+    if (!onlyPelepasan && !keterangan) {
+      alert("Keterangan / tindak lanjut wajib diisi!");
+      document.getElementById("fac-resp-keterangan")?.focus();
+      return;
+    }
+  }
+
+  const saveBtn = document.getElementById("btn-save-fac-response");
+  const origHtml = saveBtn ? saveBtn.innerHTML : "";
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Menyimpan...</span>';
+  }
+
+  const todayStr = getTodayWibDateStr();
+  const concernLabels = item.status_codes.map(c => STATUS_MAP[c]?.name || c).join(", ");
+  const payload = {
+    response_date: todayStr,
+    no_fasilitas: item.no_fasilitas || item.nopol,
+    nopol: item.nopol || "",
+    dealer_name: item.dealer || "",
+    imei: item.imei || "",
+    concern_codes: item.status_codes,
+    concern_labels: isTidakPasang ? "Tidak Pasang" : concernLabels,
+    action_choice: actionChoice,
+    plan_date: isTidakPasang ? null : planDate,
+    keterangan: isTidakPasang ? "Tidak diwajibkan pemasangan GPS" : keterangan,
+    pic_nip: CURRENT_USER?.nip || null,
+    pic_name: CURRENT_USER?.name || CURRENT_USER?.email || null,
+    updated_at: new Date().toISOString()
+  };
+
+  try {
+    if (supabaseClient) {
+      const { error: upsertErr } = await supabaseClient
+        .from("tr_gps_daily_responses")
+        .upsert([payload], { onConflict: "response_date,no_fasilitas" });
+      if (upsertErr) {
+        console.warn("Simpan tr_gps_daily_responses warning:", upsertErr.message);
+      }
+
+      if (isTidakPasang && item.no_fasilitas) {
+        await supabaseClient
+          .from("m_facility_unit")
+          .update({ gps_status: "Tidak Pasang" })
+          .eq("no_fasilitas", item.no_fasilitas);
+
+        const appUnit = (APP_STATE.units || []).find(u => u.no_fasilitas === item.no_fasilitas);
+        if (appUnit) appUnit.gps_status = "Tidak Pasang";
+        FAC_GPS_MONITORING_DATA = FAC_GPS_MONITORING_DATA.filter(u => u.id !== item.id);
+      } else {
+        const key = String(item.no_fasilitas || item.nopol || "").trim().toUpperCase();
+        FAC_LATEST_RESPONSES_MAP.set(key, payload);
+        evaluateFacItemStatusAndCooldown(item);
+      }
+    }
+
+    closeFacResponseModal();
+    renderLegendFilters();
+    renderFacGpsList(document.getElementById("fac-search-input")?.value || "");
+    if (typeof showToast === "function") {
+      showToast(
+        isTidakPasang
+          ? `${item.nopol} ditandai Tidak Dipasang & dikeluarkan dari monitoring.`
+          : `Tanggapan ${item.nopol} berhasil disimpan!`,
+        "success"
+      );
+    }
+  } catch (err) {
+    console.error("saveFacGpsResponseModal error:", err);
+    alert("Gagal menyimpan tanggapan: " + (err?.message || err));
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.innerHTML = origHtml;
+    }
+  }
 }
 
 async function submitFacGpsReport() {
+  const myFacUnits = FAC_GPS_MONITORING_DATA.filter(u => u.can_respond_as_fac);
+  if (myFacUnits.length === 0) {
+    alert("Mode Pantau (View Only). Hanya PIC yang di-assign sebagai FAC pada Setting Cover Area yang dapat mengirim Laporan GPS Harian.");
+    return;
+  }
+
+  const pendingItems = myFacUnits.filter(u => u.needs_response_today);
+  if (pendingItems.length > 0) {
+    alert(
+      `Masih ada ${pendingItems.length} unit di Cover Area FAC Anda yang WAJIB diisi tanggapannya hari ini sebelum submit laporan!\n\nFilter akan diarahkan otomatis ke "Wajib Ditanggapi".`
+    );
+    FAC_SELECTED_STATUS_FILTERS = ["WAJIB"];
+    renderLegendFilters();
+    renderFacGpsList(document.getElementById("fac-search-input")?.value || "");
+    return;
+  }
+
+  const submitBtn = document.getElementById("btn-submit-fac");
+  const origHtml = submitBtn ? submitBtn.innerHTML : "";
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Menyimpan & Trigger Priority FAC...</span>';
+  }
+
   const now = new Date();
-  const tglFormatted = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+  const todayStr = getTodayWibDateStr();
+  const tglFormatted = `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
 
   let waText = `LAPORAN MONITORING GPS TANGGAL ${tglFormatted}\n\n`;
   waText += `Summary Penggunaan GPS\n`;
-  waText += `GPS Terpasang : ${FAC_GPS_MONITORING_DATA.filter(u => u.status_kontrak === "LIVE" && u.gps_installed).length}\n`;
-  waText += `GPS Belum Terpasang : ${FAC_GPS_MONITORING_DATA.filter(u => u.status_kontrak === "LIVE" && !u.gps_installed).length}\n`;
-  waText += `GPS Belum Diambil : ${FAC_GPS_MONITORING_DATA.filter(u => u.status_kontrak === "EXPIRED" && u.gps_installed).length}\n\n`;
+  waText += `GPS Terpasang : ${myFacUnits.filter(u => u.status_kontrak === "LIVE" && u.gps_installed).length}\n`;
+  waText += `GPS Belum Terpasang : ${myFacUnits.filter(u => u.status_kontrak === "LIVE" && !u.gps_installed).length}\n`;
+  waText += `GPS Belum Diambil : ${myFacUnits.filter(u => u.status_kontrak === "EXPIRED" && u.gps_installed).length}\n\n`;
 
-  const formatList = (arr) => arr.length === 0 ? "-\n" : arr.map(item => `- ${item.dealer} - ${item.asset_desc.split(' (')[0]}${item.catatan ? ' (' + item.catatan + ')' : ''}`).join('\n') + '\n';
+  const formatList = (arr) =>
+    arr.length === 0
+      ? "-\n"
+      : arr
+          .map(item => {
+            const planStr = item.plan_date ? ` [Plan: ${item.plan_date}]` : "";
+            const ketStr = item.catatan ? ` (${item.catatan})` : "";
+            return `- ${item.dealer} - ${item.asset_desc.split(" (")[0]}${planStr}${ketStr}`;
+          })
+          .join("\n") + "\n";
 
-  waText += `GPS Belum Terpasang\n${formatList(FAC_GPS_MONITORING_DATA.filter(u => u.status_codes.includes("3")))}\n`;
-  waText += `GPS Belum Ambil\n${formatList(FAC_GPS_MONITORING_DATA.filter(u => u.status_codes.includes("2")))}\n`;
+  waText += `GPS Belum Terpasang\n${formatList(myFacUnits.filter(u => u.status_codes.includes("3")))}\n`;
+  waText += `GPS Belum Ambil\n${formatList(myFacUnits.filter(u => u.status_codes.includes("2")))}\n`;
   waText += `*Concern Notif GPS*\n`;
-  waText += `*GPS Offline*\n${formatList(FAC_GPS_MONITORING_DATA.filter(u => u.status_codes.includes("7")))}\n`;
-  waText += `*GPS Lepas*\n${formatList(FAC_GPS_MONITORING_DATA.filter(u => u.status_codes.includes("6") || u.status_codes.includes("1")))}\n`;
-  waText += `*Baterai GPS Lemah*\n${formatList(FAC_GPS_MONITORING_DATA.filter(u => u.status_codes.includes("4")))}\n`;
-  waText += `*Unit Tidak Dishowroom*\n${formatList(FAC_GPS_MONITORING_DATA.filter(u => u.status_codes.includes("5")))}`;
+  waText += `*GPS Offline*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("7")))}\n`;
+  waText += `*GPS Lepas*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("6")))}\n`;
+  waText += `*Baterai GPS Lemah*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("4")))}\n`;
+  waText += `*Unit Tidak Dishowroom*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("5")))}`;
 
-  callApi("submitFacGpsReport", {
-    reportList: FAC_GPS_MONITORING_DATA,
-    userId: CURRENT_USER?.nip || CURRENT_USER?.email
-  });
+  try {
+    await callApi("submitFacGpsReport", {
+      reportList: myFacUnits,
+      userId: CURRENT_USER?.nip || CURRENT_USER?.email
+    });
 
-  openSummaryModal("Audit GPS Disimpan!", "Format rekap siap untuk WhatsApp", waText, "bg-cyan-800");
+    if (supabaseClient) {
+      const totalConcerns = myFacUnits.filter(u => u.status_codes.length > 0).length;
+      await supabaseClient
+        .from("tr_gps_daily_submissions")
+        .upsert(
+          [
+            {
+              submission_date: todayStr,
+              pic_nip: CURRENT_USER?.nip || CURRENT_USER?.email || "UNKNOWN",
+              pic_name: CURRENT_USER?.name || CURRENT_USER?.email || null,
+              total_monitored: myFacUnits.length,
+              total_concerns: totalConcerns,
+              total_responded: totalConcerns,
+              submitted_at: new Date().toISOString()
+            }
+          ],
+          { onConflict: "submission_date,pic_nip" }
+        );
+
+      try {
+        await supabaseClient.rpc("recalculate_all_priorities");
+      } catch (rpcErr) {
+        console.warn("recalculate_all_priorities RPC warning:", rpcErr);
+      }
+    }
+
+    openSummaryModal("Laporan GPS Harian Disimpan!", "Priority FAC telah diperbarui • Siap salin ke WhatsApp", waText, "bg-cyan-800");
+  } catch (err) {
+    console.error("submitFacGpsReport error:", err);
+    alert("Gagal submit laporan GPS harian: " + (err?.message || err));
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = origHtml;
+    }
+  }
 }
 
 // =========================================================================

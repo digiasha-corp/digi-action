@@ -26,6 +26,24 @@ const server = http.createServer((req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
 
   let cleanUrl = req.url.split('?')[0].split('#')[0];
+
+  // Local Serverless API route handlers (/api/mceasy & /api/sync-mceasy)
+  if (cleanUrl === '/api/mceasy' || cleanUrl === '/api/sync-mceasy') {
+    try {
+      const handlerPath = cleanUrl === '/api/mceasy' ? './api/mceasy.js' : './api/sync-mceasy.js';
+      delete require.cache[require.resolve(handlerPath)];
+      const apiHandler = require(handlerPath);
+      Promise.resolve(apiHandler(req, res)).catch((err) => {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: false, message: err.message }));
+      });
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: false, message: err.message }));
+    }
+    return;
+  }
+
   if (cleanUrl === '/' || !cleanUrl) {
     cleanUrl = '/index.html';
   }

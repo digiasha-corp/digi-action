@@ -25,7 +25,7 @@ function parseDateValue(val) {
 }
 
 function fetchSupabaseExisting(tableName, selectColumns) {
-  const url = `${PERIODIC_SYNC_CONFIG.SUPABASE_URL}/rest/v1/${tableName}?select=${selectColumns}`;
+  const url = `${PERIODIC_SYNC_CONFIG.SUPABASE_URL}/rest/v1/${tableName}?select=${selectColumns}&limit=5000`;
   const options = {
     method: "GET",
     headers: {
@@ -85,10 +85,32 @@ function syncDealersAndFacilitiesFromSource() {
   if (facSheet) {
     const fData = facSheet.getDataRange().getValues();
     if (fData.length > 3) {
-      const existingUnits = fetchSupabaseExisting("m_facility_unit", "no_fasilitas,imei_gps,gps_status,last_visit_date");
+      const existingUnits = fetchSupabaseExisting("m_facility_unit", "no_fasilitas,dealer_name,nopol,contract_status,imei_gps,gps_status,last_visit_date");
       const uMap = {};
-      existingUnits.forEach(u => { uMap[String(u.no_fasilitas).trim()] = u; });
+      existingUnits.forEach(u => { uMap[String(u.no_fasilitas).trim().toUpperCase()] = u; });
 
+      // Kumpulkan seluruh no_fasilitas yang masih eksis di Spreadsheet Core Data saat ini
+      const sheetFacSet = new Set();
+      for (let i = 3; i < fData.length; i++) {
+        const nf = String(fData[i][1] || "").trim().toUpperCase();
+        if (nf && !nf.includes("FASILITAS") && nf.length >= 5) sheetFacSet.add(nf);
+      }
+
+      // Deteksi baris ORPHAN (ada di Supabase, tapi sudah DIHAPUS atau DIEDIT nomor fasilitasnya di Sheet)
+      const orphanUnits = [];
+      const orphanByDealerNopol = {};
+      existingUnits.forEach(u => {
+        const nf = String(u.no_fasilitas || "").trim().toUpperCase();
+        if (nf && !sheetFacSet.has(nf)) {
+          orphanUnits.push(u);
+          const dnKey = `${String(u.dealer_name || "").trim().toLowerCase()}__${String(u.nopol || "").trim().toUpperCase()}`;
+          if (!orphanByDealerNopol[dnKey] || u.imei_gps) {
+            orphanByDealerNopol[dnKey] = u;
+          }
+        }
+      });
+
+      const transferredOrphanFacs = new Set();
       const fRows = [];
       for (let i = 3; i < fData.length; i++) {
         const row = fData[i];
@@ -96,9 +118,17 @@ function syncDealersAndFacilitiesFromSource() {
         if (!noFas || noFas.includes("FASILITAS") || noFas.length < 5) continue;
 
         const rawStatusAju = String(row[18] || "").trim().toLowerCase(); // Kolom S
-        if (!rawStatusAju.includes("cair") && !rawStatusAju.includes("aju")) continue;
-
         const old = uMap[noFas];
+        const isCancelledAju =
+          rawStatusAju.includes("cancel") ||
+          rawStatusAju.includes("batal") ||
+          rawStatusAju.includes("reject");
+
+        // Jika baris BELUM ada di Supabase, hanya masukkan yang berstatus Cair / Aju (dan bukan Cancel).
+        // Jika baris SUDAH ada di Supabase (old), tetap proses agar perubahan status ke CANCEL / EXPIRED ikut ter-update!
+        if (!old && (!rawStatusAju.includes("cair") && !rawStatusAju.includes("aju"))) continue;
+        if (!old && isCancelledAju) continue;
+
         const dealerName = String(row[5] || "").trim(); // Kolom F (Index 5)
         const assetDesc = String(row[6] || "").trim();  // Kolom G (Index 6)
         const tahun = String(row[7] || "").trim();      // Kolom H (Index 7)
@@ -107,7 +137,32 @@ function syncDealersAndFacilitiesFromSource() {
         const jtoDate = parseDateValue(row[23]);        // Kolom X (Index 23)
         const lifetime = parseInt(row[24]) || 0;        // Kolom Y (Index 24)
         const overdue = parseInt(row[25]) || 0;         // Kolom Z (Index 25)
-        const contractStatus = String(row[26] || "LIVE").trim().toUpperCase(); // Kolom AA (Index 26)
+        let contractStatus = String(row[26] || "").trim().toUpperCase(); // Kolom AA (Index 26)
+        const isFormulaError = contractStatus.startsWith("#");
+        if (isCancelledAju) {
+          contractStatus = "CANCEL";
+        } else if (!contractStatus || isFormulaError) {
+          contractStatus = old?.contract_status && !String(old.contract_status).startsWith("#")
+            ? old.contract_status
+            : (rawStatusAju.includes("cair") ? "LIVE" : "ON PROCESS");
+        }
+
+        // Jika ini nomor fasilitas BARU (hasil edit Kolom B) & ada baris orphan dengan Dealer + Nopol yang sama,
+        // otomatis pindahkan imei_gps, gps_status, dan last_visit_date dari nomor lama ke nomor baru!
+        let preservedImei = old?.imei_gps || "";
+        let preservedGpsStatus = old?.gps_status || "Normal";
+        let preservedLastVisit = old?.last_visit_date || null;
+
+        if (!old && dealerName && nopol && nopol !== "-") {
+          const dnKey = `${dealerName.toLowerCase()}__${nopol}`;
+          const matchedOrphan = orphanByDealerNopol[dnKey];
+          if (matchedOrphan && !transferredOrphanFacs.has(matchedOrphan.no_fasilitas)) {
+            preservedImei = matchedOrphan.imei_gps || "";
+            preservedGpsStatus = matchedOrphan.gps_status || "Normal";
+            preservedLastVisit = matchedOrphan.last_visit_date || null;
+            transferredOrphanFacs.add(matchedOrphan.no_fasilitas);
+          }
+        }
 
         fRows.push({
           no_fasilitas: noFas,
@@ -118,15 +173,41 @@ function syncDealersAndFacilitiesFromSource() {
           jto_date: jtoDate,
           overdue_days: overdue,
           lifetime_days: lifetime,
-          imei_gps: old?.imei_gps || "",
-          gps_status: old?.gps_status || "Normal",
-          last_visit_date: old?.last_visit_date || null
+          imei_gps: preservedImei,
+          gps_status: preservedGpsStatus,
+          last_visit_date: preservedLastVisit
         });
       }
 
       for (let i = 0; i < fRows.length; i += 100) {
         upsertToSupabase("m_facility_unit", fRows.slice(i, i + 100), "no_fasilitas");
       }
+
+      // Pembersihan Baris Orphan (hilang dari Sheet karena dihapus atau nomor fasilitasnya diedit)
+      // Safety guard: hanya jalan jika pembacaan Sheet valid (>= 50 baris) agar aman dari error baca sesaat
+      if (fRows.length >= 50 && orphanUnits.length > 0) {
+        const orphanCancelPayload = [];
+        orphanUnits.forEach(u => {
+          const curSt = String(u.contract_status || "").toUpperCase();
+          const wasTransferred = transferredOrphanFacs.has(u.no_fasilitas);
+          // Tandai CANCEL jika sebelumnya masih LIVE / EXTEND / ON PROCESS / error #N/A, atau jika IMEI-nya sudah dipindah ke nomor baru
+          if (wasTransferred || curSt.includes("LIVE") || curSt.includes("EXTEND") || curSt.includes("ON PROCESS") || curSt.startsWith("#")) {
+            orphanCancelPayload.push({
+              no_fasilitas: u.no_fasilitas,
+              contract_status: "CANCEL",
+              imei_gps: wasTransferred ? "" : (u.imei_gps || ""),
+              gps_status: wasTransferred ? "Normal" : (u.gps_status || "Normal")
+            });
+          }
+        });
+        if (orphanCancelPayload.length > 0) {
+          for (let i = 0; i < orphanCancelPayload.length; i += 100) {
+            upsertToSupabase("m_facility_unit", orphanCancelPayload.slice(i, i + 100), "no_fasilitas");
+          }
+          Logger.log(`[CLEANUP] ${orphanCancelPayload.length} baris orphan (dihapus/diedit di Sheet) otomatis diubah ke CANCEL.`);
+        }
+      }
+
       Logger.log(`[OK] Sinkronisasi Fasilitas selesai: ${fRows.length} unit fasilitas diproses.`);
     }
   }

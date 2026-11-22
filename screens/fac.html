@@ -1,50 +1,77 @@
 <div class="space-y-3">
-  <!-- Bar Legenda & Filter Status -->
-  <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+  <!-- Bar Sinkronisasi McEasy Live (Auto tiap 30 menit + Manual Trigger) -->
+  <div class="bg-gradient-to-r from-cyan-900 to-slate-900 text-white p-3 rounded-2xl shadow-sm flex items-center justify-between gap-2">
+    <div class="flex items-center space-x-2.5 min-w-0">
+      <span class="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center shrink-0">
+        <i class="fa-solid fa-satellite text-cyan-300 text-sm"></i>
+      </span>
+      <div class="min-w-0">
+        <p class="text-[11px] font-bold leading-tight truncate">Monitoring GPS Otomatis (McEasy)</p>
+        <p id="fac-mceasy-sync-info" class="text-[10px] text-cyan-200/90 truncate">Memuat data telemetri terakhir...</p>
+      </div>
+    </div>
+    <button type="button" id="btn-fac-sync-mceasy" onclick="triggerFacMcEasySyncNow()"
+      class="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[10px] shadow-xs flex items-center space-x-1.5 shrink-0 transition cursor-pointer">
+      <i class="fa-solid fa-rotate"></i>
+      <span>Sync</span>
+    </button>
+  </div>
+
+  <!-- Bar Filter Status (Tanpa Nomor, Langsung Nama Status + Jumlah) -->
+  <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm space-y-2">
     <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
-      <span class="text-[11px] font-bold text-slate-800">Legenda & Filter Status:</span>
+      <span class="text-[11px] font-bold text-slate-800">Filter Kondisi GPS:</span>
       <button type="button" onclick="clearAllStatusFilters()"
         class="text-[10px] font-bold text-cyan-700 hover:underline">Reset Filter</button>
     </div>
-    <div class="grid grid-cols-4 sm:grid-cols-7 gap-1.5" id="legend-filter-container"></div>
+    <div class="flex flex-wrap gap-1.5" id="legend-filter-container"></div>
   </div>
 
-  <!-- Search & Tab Filter Kontrak -->
-  <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-2">
-    <div class="relative flex-1">
-      <input type="text" id="fac-search-input" oninput="filterFacReportList()"
-        placeholder="Cari Mitra atau Kendaraan..."
-        class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 pl-7 text-xs font-semibold focus:ring-2 focus:ring-cyan-700" />
-      <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-xs"></i>
+  <!-- Search, Filter Cabang & Tab Filter Kontrak -->
+  <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+    <div class="flex items-center gap-2">
+      <div class="relative flex-1">
+        <input type="text" id="fac-search-input" oninput="filterFacReportList()"
+          placeholder="Cari Mitra, Cabang, Nopol, Mobil..."
+          class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 pl-7 text-xs font-semibold focus:ring-2 focus:ring-cyan-700 outline-none" />
+        <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-xs"></i>
+      </div>
+      <select id="fac-branch-filter" onchange="setFacBranchFilter(this.value)"
+        class="bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 text-[11px] font-bold text-slate-700 focus:ring-2 focus:ring-cyan-700 outline-none max-w-[155px] shrink-0">
+        <option value="ALL">Semua Cabang</option>
+      </select>
     </div>
-    <div class="flex space-x-1 text-[10px] shrink-0">
-      <button type="button" onclick="setFacContractFilter('ALL')" id="filter-btn-all"
-        class="fac-filter-btn px-2.5 py-1.5 rounded-lg font-bold bg-slate-900 text-white">Semua</button>
-      <button type="button" onclick="setFacContractFilter('LIVE')" id="filter-btn-live"
-        class="fac-filter-btn px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 text-slate-600">Live</button>
-      <button type="button" onclick="setFacContractFilter('EXPIRED')" id="filter-btn-expired"
-        class="fac-filter-btn px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 text-slate-600">Expired</button>
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[10px] font-semibold text-slate-500">Status Kontrak:</span>
+      <div class="flex space-x-1 text-[10px] shrink-0">
+        <button type="button" onclick="setFacContractFilter('ALL')" id="filter-btn-all"
+          class="fac-filter-btn px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-white cursor-pointer">Semua</button>
+        <button type="button" onclick="setFacContractFilter('LIVE')" id="filter-btn-live"
+          class="fac-filter-btn px-2.5 py-1 rounded-lg font-semibold bg-slate-100 text-slate-600 cursor-pointer">Live</button>
+        <button type="button" onclick="setFacContractFilter('EXPIRED')" id="filter-btn-expired"
+          class="fac-filter-btn px-2.5 py-1 rounded-lg font-semibold bg-slate-100 text-slate-600 cursor-pointer">Expired</button>
+      </div>
     </div>
   </div>
 
-  <!-- Info Summary Unit Dimonitor -->
-  <div class="flex items-center justify-between px-1 text-[11px] text-slate-500">
-    <div class="flex items-center space-x-1.5">
-      <i class="fa-solid fa-tower-broadcast text-cyan-700 text-xs"></i>
-      <span id="fac-unit-count-summary" class="font-semibold text-slate-700">Memuat unit...</span>
+  <!-- Info Summary Unit Dimonitor & Progres Wajib Tanggapan -->
+  <div class="flex items-center justify-between px-1 text-[11px] text-slate-500 gap-2">
+    <div class="flex items-center space-x-1.5 min-w-0">
+      <i class="fa-solid fa-tower-broadcast text-cyan-700 text-xs shrink-0"></i>
+      <span id="fac-unit-count-summary" class="font-semibold text-slate-700 truncate">Memuat unit...</span>
     </div>
-    <span class="text-[10px] text-slate-400">Live & Expired (GPS Terpasang)</span>
+    <span id="fac-mandatory-progress-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">0 Wajib</span>
   </div>
 
-  <!-- List Kartu Kendaraan -->
+  <!-- List Kartu Kendaraan (Compact Mobile Layout) -->
   <div id="fac-vehicle-list-container" class="space-y-2"></div>
 
-  <!-- Tombol Submit Sticky di Bawah -->
+  <!-- Tombol Submit Harian Sticky di Bawah -->
   <div class="sticky bottom-3 z-30 pt-2">
     <button type="button" onclick="submitFacGpsReport()" id="btn-submit-fac"
-      class="w-full py-3.5 bg-cyan-800 hover:bg-cyan-900 text-white font-bold rounded-2xl text-sm shadow-xl flex items-center justify-center space-x-2 transition">
-      <i class="fa-solid fa-floppy-disk"></i>
-      <span>Simpan Laporan & WhatsApp</span>
+      class="w-full py-3.5 bg-cyan-800 hover:bg-cyan-900 text-white font-bold rounded-2xl text-xs sm:text-sm shadow-xl flex items-center justify-center space-x-2 transition cursor-pointer">
+      <i class="fa-solid fa-paper-plane"></i>
+      <span id="btn-submit-fac-label">Submit Laporan GPS Harian & Trigger Priority</span>
     </button>
   </div>
 </div>
