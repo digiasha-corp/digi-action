@@ -17996,8 +17996,13 @@ async function handleForceChangePasswordSubmit(e) {
 // =========================================================================
 let LAP_ACT_START_DATE = "";
 let LAP_ACT_END_DATE = "";
-let LAP_ACT_CABANG_FILTER = "ALL";
-let LAP_ACT_PIC_FILTER = "ALL";
+let LAP_ACT_CABANG_FILTERS = []; // array of normalized branch names; [] = Semua Cabang
+let LAP_ACT_AVAILABLE_BRANCHES = []; // [{ norm, display }]
+let LAP_ACT_PIC_FILTERS = []; // array of NIP strings; [] = Semua PIC
+let LAP_ACT_PIC_STATUS_FILTER = "ALL"; // "ALL" | "ACTIVE" | "INACTIVE"
+let LAP_ACT_AVAILABLE_PICS = []; // filtered employees for current branch/scope
+let LAP_ACT_COVER_AREAS = []; // active m_cover_area rows
+let LAP_ACT_DETAIL_SEARCH = "";
 let LAP_ACT_LIST_TAB = "ALL";
 let LAP_ACT_RAW_VISITS = [];
 let LAP_ACT_RAW_ONBOARDINGS = [];
@@ -18011,6 +18016,14 @@ let LAP_ACT_USER_SCOPE = "HO"; // "HO" | "AREA" | "CABANG"
 let LAP_ACT_ALLOWED_BRANCHES = [];
 let LAP_ACT_FILTERED_ITEMS = [];
 
+function isActivityEmployeeActive(emp) {
+  if (!emp) return true;
+  if (emp.deleted_at) return false;
+  const st = String(emp.status_kerja || emp.status_aktif || "").trim().toUpperCase();
+  if (st === "NONAKTIF" || st === "NON-AKTIF" || st === "RESIGN" || st === "TIDAK AKTIF") return false;
+  return true;
+}
+
 function stripActivityBranchPrefix(str) {
   return String(str || "").trim().replace(/^(cabang|branch)\s+/i, "").trim();
 }
@@ -18021,12 +18034,49 @@ function normalizeActivityBranchName(str) {
 
 function isActivityBranchAllowed(branchStr) {
   const norm = normalizeActivityBranchName(branchStr);
-  if (LAP_ACT_CABANG_FILTER && LAP_ACT_CABANG_FILTER !== "ALL") {
-    return norm === normalizeActivityBranchName(LAP_ACT_CABANG_FILTER);
+  if (Array.isArray(LAP_ACT_CABANG_FILTERS) && LAP_ACT_CABANG_FILTERS.length > 0) {
+    return LAP_ACT_CABANG_FILTERS.includes(norm);
   }
   if (LAP_ACT_USER_SCOPE === "HO") return true;
   if (!norm) return false;
   return LAP_ACT_ALLOWED_BRANCHES.includes(norm);
+}
+
+function closeAllActivityMultiDropdowns() {
+  const cabangPanel = document.getElementById("lap-act-cabang-panel");
+  const picPanel = document.getElementById("lap-act-pic-panel");
+  if (cabangPanel) cabangPanel.classList.add("hidden");
+  if (picPanel) picPanel.classList.add("hidden");
+}
+
+function toggleActivityMultiDropdown(type, event) {
+  if (event) event.stopPropagation();
+  const btn = document.getElementById(type === "cabang" ? "lap-act-cabang-btn" : "lap-act-pic-btn");
+  if (btn && btn.disabled) return;
+
+  const targetPanel = document.getElementById(type === "cabang" ? "lap-act-cabang-panel" : "lap-act-pic-panel");
+  const otherPanel = document.getElementById(type === "cabang" ? "lap-act-pic-panel" : "lap-act-cabang-panel");
+  if (otherPanel) otherPanel.classList.add("hidden");
+  if (!targetPanel) return;
+
+  const willOpen = targetPanel.classList.contains("hidden");
+  targetPanel.classList.toggle("hidden", !willOpen);
+
+  if (willOpen) {
+    const searchInput = document.getElementById(type === "cabang" ? "lap-act-cabang-search" : "lap-act-pic-search");
+    if (searchInput) setTimeout(() => searchInput.focus(), 30);
+  }
+}
+
+if (typeof window !== "undefined" && !window._lapActDropdownOutsideListener) {
+  window._lapActDropdownOutsideListener = true;
+  document.addEventListener("click", (e) => {
+    const cabangWrap = document.getElementById("lap-act-cabang-dropdown-wrapper");
+    const picWrap = document.getElementById("lap-act-pic-dropdown-wrapper");
+    if (cabangWrap && cabangWrap.contains(e.target)) return;
+    if (picWrap && picWrap.contains(e.target)) return;
+    closeAllActivityMultiDropdowns();
+  });
 }
 
 async function initLaporanActivityScreen() {
@@ -18036,12 +18086,20 @@ async function initLaporanActivityScreen() {
 
   LAP_ACT_START_DATE = getLocalDateString(past7);
   LAP_ACT_END_DATE = getLocalDateString(now);
+  LAP_ACT_DETAIL_SEARCH = "";
 
   const startInput = document.getElementById("lap-act-start-date");
   const endInput = document.getElementById("lap-act-end-date");
+  const detailSearchInput = document.getElementById("lap-act-detail-search");
+  const detailSearchClear = document.getElementById("lap-act-detail-search-clear");
   if (startInput) startInput.value = LAP_ACT_START_DATE;
   if (endInput) endInput.value = LAP_ACT_END_DATE;
+  if (detailSearchInput) detailSearchInput.value = "";
+  if (detailSearchClear) detailSearchClear.classList.add("hidden");
 
+  if (typeof fetchUserCoverAreas === "function") {
+    await fetchUserCoverAreas();
+  }
   await loadActivityFilterDropdowns();
   await fetchActivityReportData();
 }
@@ -18072,31 +18130,38 @@ function setActivityDatePreset(preset) {
 async function loadActivityFilterDropdowns() {
   try {
     let empList = [];
-    const hasUnitIdInCache = Array.isArray(window.ALL_EMPLOYEES_CACHE)
+    const hasCompleteCache = Array.isArray(window.ALL_EMPLOYEES_CACHE)
       && window.ALL_EMPLOYEES_CACHE.length > 0
-      && window.ALL_EMPLOYEES_CACHE.some(e => e.unit_id !== undefined);
+      && window.ALL_EMPLOYEES_CACHE.some(e => e.unit_id !== undefined && e.id !== undefined && e.status_kerja !== undefined);
 
-    if (hasUnitIdInCache) {
+    if (hasCompleteCache) {
       empList = window.ALL_EMPLOYEES_CACHE;
     } else if (supabaseClient) {
       const { data: rawList, error } = await supabaseClient
         .from("hr_employees")
-        .select("nip, name, location_id, hr_organization_units(id_unit, tipe_unit, nama_unit, parent_unit_id), hr_job_positions(nama_jabatan), position_id")
+        .select("id, nip, name, status_kerja, deleted_at, location_id, hr_organization_units(id_unit, tipe_unit, nama_unit, parent_unit_id), hr_job_positions(nama_jabatan), position_id")
         .order("name", { ascending: true });
       if (!error && Array.isArray(rawList)) {
         empList = rawList.map(e => ({
+          id: e.id,
           nip: e.nip,
           nama_lengkap: e.name,
           unit_id: e.location_id || e.hr_organization_units?.id_unit || "",
           cabang: stripActivityBranchPrefix(e.hr_organization_units?.nama_unit || ""),
           tipe_unit: e.hr_organization_units?.tipe_unit || "",
           jabatan: e.hr_job_positions?.nama_jabatan || "",
-          role_id: e.position_id
+          role_id: e.position_id,
+          status_kerja: e.status_kerja,
+          deleted_at: e.deleted_at,
+          is_active: isActivityEmployeeActive(e)
         }));
         window.ALL_EMPLOYEES_CACHE = empList;
       }
     }
-    LAP_ACT_EMPLOYEES = empList || [];
+    LAP_ACT_EMPLOYEES = (empList || []).map(e => ({
+      ...e,
+      is_active: e.is_active !== undefined ? e.is_active : isActivityEmployeeActive(e)
+    }));
 
     // Fetch master hr_organization_units untuk menentukan hierarki HO / AREA / CABANG
     if (supabaseClient && LAP_ACT_ORG_UNITS.length === 0) {
@@ -18183,84 +18248,252 @@ async function loadActivityFilterDropdowns() {
       scopeLabel = `Akses: Cabang ${ownBranch}`;
     }
 
+    if (Array.isArray(ACTIVE_USER_COVER_AREAS) && ACTIVE_USER_COVER_AREAS.length > 0) {
+      const areaNames = ACTIVE_USER_COVER_AREAS.map(a => a.nama_area).filter(Boolean).join(", ");
+      if (areaNames) scopeLabel += ` • Cover Area: ${areaNames}`;
+    }
+
     const scopeBadge = document.getElementById("lap-act-scope-badge");
     if (scopeBadge) {
       scopeBadge.innerText = scopeLabel;
       scopeBadge.classList.remove("hidden");
     }
 
-    const cabangSelect = document.getElementById("lap-act-filter-cabang");
-    if (cabangSelect) {
-      const sortedBranches = Array.from(branchMap.values()).sort();
-      let optHtml = "";
-      if (LAP_ACT_USER_SCOPE === "HO") {
-        optHtml = '<option value="ALL">Semua Cabang</option>';
-        sortedBranches.forEach(b => {
-          optHtml += `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`;
-        });
-        cabangSelect.innerHTML = optHtml;
-        cabangSelect.disabled = false;
-        cabangSelect.classList.remove("opacity-75", "cursor-not-allowed");
-        if (LAP_ACT_CABANG_FILTER !== "ALL" && !branchMap.has(normalizeActivityBranchName(LAP_ACT_CABANG_FILTER))) {
-          LAP_ACT_CABANG_FILTER = "ALL";
-        }
-        cabangSelect.value = LAP_ACT_CABANG_FILTER;
-      } else if (LAP_ACT_USER_SCOPE === "AREA") {
-        optHtml = `<option value="ALL">Semua Cabang di Area (${sortedBranches.length})</option>`;
-        sortedBranches.forEach(b => {
-          optHtml += `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`;
-        });
-        cabangSelect.innerHTML = optHtml;
-        cabangSelect.disabled = false;
-        cabangSelect.classList.remove("opacity-75", "cursor-not-allowed");
-        if (LAP_ACT_CABANG_FILTER !== "ALL" && !branchMap.has(normalizeActivityBranchName(LAP_ACT_CABANG_FILTER))) {
-          LAP_ACT_CABANG_FILTER = "ALL";
-        }
-        cabangSelect.value = LAP_ACT_CABANG_FILTER;
-      } else {
-        const ownBranch = sortedBranches[0] || stripActivityBranchPrefix(userCabangRaw);
-        optHtml = `<option value="${escapeHtml(ownBranch)}">${escapeHtml(ownBranch)}</option>`;
-        cabangSelect.innerHTML = optHtml;
-        LAP_ACT_CABANG_FILTER = ownBranch;
-        cabangSelect.value = ownBranch;
-        cabangSelect.disabled = true;
-        cabangSelect.classList.add("opacity-75", "cursor-not-allowed");
+    const sortedBranches = Array.from(branchMap.entries())
+      .map(([norm, display]) => ({ norm, display }))
+      .sort((a, b) => a.display.localeCompare(b.display));
+    LAP_ACT_AVAILABLE_BRANCHES = sortedBranches;
+
+    const cabangBtn = document.getElementById("lap-act-cabang-btn");
+    if (LAP_ACT_USER_SCOPE === "CABANG") {
+      const ownNorm = sortedBranches[0]?.norm || normalizeActivityBranchName(userCabangRaw);
+      LAP_ACT_CABANG_FILTERS = ownNorm ? [ownNorm] : [];
+      if (cabangBtn) {
+        cabangBtn.disabled = true;
+        cabangBtn.classList.add("opacity-75", "cursor-not-allowed");
+      }
+    } else {
+      LAP_ACT_CABANG_FILTERS = LAP_ACT_CABANG_FILTERS.filter(n => branchMap.has(n));
+      if (cabangBtn) {
+        cabangBtn.disabled = false;
+        cabangBtn.classList.remove("opacity-75", "cursor-not-allowed");
       }
     }
 
+    updateActivityCabangButtonLabel();
+    renderActivityCabangDropdownList();
     populateActivityPicOptions();
   } catch (err) {
     console.warn("Gagal load filter dropdowns activity:", err);
   }
 }
 
+function updateActivityCabangButtonLabel() {
+  const labelEl = document.getElementById("lap-act-cabang-label");
+  if (!labelEl) return;
+  if (!LAP_ACT_CABANG_FILTERS || LAP_ACT_CABANG_FILTERS.length === 0) {
+    labelEl.innerText = LAP_ACT_USER_SCOPE === "AREA"
+      ? `Semua Cabang di Area (${LAP_ACT_AVAILABLE_BRANCHES.length})`
+      : "Semua Cabang";
+    return;
+  }
+  if (LAP_ACT_CABANG_FILTERS.length === 1) {
+    const found = LAP_ACT_AVAILABLE_BRANCHES.find(b => b.norm === LAP_ACT_CABANG_FILTERS[0]);
+    labelEl.innerText = found ? found.display : LAP_ACT_CABANG_FILTERS[0];
+    return;
+  }
+  labelEl.innerText = `${LAP_ACT_CABANG_FILTERS.length} Cabang dipilih`;
+}
+
+function renderActivityCabangDropdownList() {
+  const container = document.getElementById("lap-act-cabang-options");
+  if (!container) return;
+  const searchEl = document.getElementById("lap-act-cabang-search");
+  const q = String(searchEl?.value || "").trim().toLowerCase();
+
+  const list = LAP_ACT_AVAILABLE_BRANCHES.filter(b => !q || b.display.toLowerCase().includes(q));
+  if (list.length === 0) {
+    container.innerHTML = `<div class="py-3 text-center text-[11px] text-slate-400">Cabang tidak ditemukan</div>`;
+    return;
+  }
+
+  container.innerHTML = list.map(b => {
+    const checked = LAP_ACT_CABANG_FILTERS.includes(b.norm);
+    return `
+      <label class="flex items-center space-x-2 px-2 py-1.5 rounded-xl hover:bg-slate-50 cursor-pointer text-xs">
+        <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleActivityCabangItem('${escapeHtml(b.norm)}')" class="rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
+        <span class="font-semibold text-slate-700 truncate">${escapeHtml(b.display)}</span>
+      </label>
+    `;
+  }).join("");
+}
+
+function toggleActivityCabangItem(norm) {
+  if (LAP_ACT_USER_SCOPE === "CABANG") return;
+  const idx = LAP_ACT_CABANG_FILTERS.indexOf(norm);
+  if (idx >= 0) {
+    LAP_ACT_CABANG_FILTERS.splice(idx, 1);
+  } else {
+    LAP_ACT_CABANG_FILTERS.push(norm);
+  }
+  updateActivityCabangButtonLabel();
+  renderActivityCabangDropdownList();
+  populateActivityPicOptions();
+  applyActivityFilters();
+}
+
+function selectAllActivityCabang(selectAll) {
+  if (LAP_ACT_USER_SCOPE === "CABANG") return;
+  if (!selectAll) {
+    LAP_ACT_CABANG_FILTERS = [];
+  } else {
+    const searchEl = document.getElementById("lap-act-cabang-search");
+    const q = String(searchEl?.value || "").trim().toLowerCase();
+    const visible = LAP_ACT_AVAILABLE_BRANCHES.filter(b => !q || b.display.toLowerCase().includes(q));
+    LAP_ACT_CABANG_FILTERS = Array.from(new Set(visible.map(b => b.norm)));
+  }
+  updateActivityCabangButtonLabel();
+  renderActivityCabangDropdownList();
+  populateActivityPicOptions();
+  applyActivityFilters();
+}
+
 function handleActivityCabangChange() {
-  const cabangSelect = document.getElementById("lap-act-filter-cabang");
-  if (cabangSelect) LAP_ACT_CABANG_FILTER = cabangSelect.value;
   populateActivityPicOptions();
   applyActivityFilters();
 }
 
 function populateActivityPicOptions() {
-  const picSelect = document.getElementById("lap-act-filter-pic");
-  if (!picSelect) return;
-
   let pics = LAP_ACT_EMPLOYEES;
-  if (LAP_ACT_CABANG_FILTER && LAP_ACT_CABANG_FILTER !== "ALL") {
-    const targetNorm = normalizeActivityBranchName(LAP_ACT_CABANG_FILTER);
-    pics = pics.filter(e => normalizeActivityBranchName(e.cabang) === targetNorm);
+  if (Array.isArray(LAP_ACT_CABANG_FILTERS) && LAP_ACT_CABANG_FILTERS.length > 0) {
+    const allowedSet = new Set(LAP_ACT_CABANG_FILTERS);
+    pics = pics.filter(e => allowedSet.has(normalizeActivityBranchName(e.cabang)));
   } else if (LAP_ACT_USER_SCOPE !== "HO") {
     pics = pics.filter(e => LAP_ACT_ALLOWED_BRANCHES.includes(normalizeActivityBranchName(e.cabang)));
   }
 
-  let optHtml = '<option value="ALL">Semua PIC</option>';
-  pics.forEach(p => {
-    const nama = p.nama_lengkap || p.nama || p.nip;
-    optHtml += `<option value="${p.nip}">${escapeHtml(nama)} (${escapeHtml(p.nip)})</option>`;
+  // Urutkan karyawan aktif terlebih dahulu, lalu non-aktif, masing-masing alfabetis
+  LAP_ACT_AVAILABLE_PICS = [...pics].sort((a, b) => {
+    const aAct = isActivityEmployeeActive(a) ? 0 : 1;
+    const bAct = isActivityEmployeeActive(b) ? 0 : 1;
+    if (aAct !== bAct) return aAct - bAct;
+    return String(a.nama_lengkap || a.nama || a.nip).localeCompare(String(b.nama_lengkap || b.nama || b.nip));
   });
-  picSelect.innerHTML = optHtml;
-  picSelect.value = "ALL";
-  LAP_ACT_PIC_FILTER = "ALL";
+
+  const validNipSet = new Set(LAP_ACT_AVAILABLE_PICS.map(p => String(p.nip)));
+  LAP_ACT_PIC_FILTERS = LAP_ACT_PIC_FILTERS.filter(n => validNipSet.has(String(n)));
+
+  updateActivityPicButtonLabel();
+  renderActivityPicDropdownList();
+}
+
+function setActivityPicStatusFilter(status) {
+  LAP_ACT_PIC_STATUS_FILTER = status || "ALL";
+  const btns = [
+    { id: "lap-act-pic-st-all", val: "ALL" },
+    { id: "lap-act-pic-st-active", val: "ACTIVE" },
+    { id: "lap-act-pic-st-inactive", val: "INACTIVE" }
+  ];
+  btns.forEach(b => {
+    const el = document.getElementById(b.id);
+    if (!el) return;
+    if (b.val === LAP_ACT_PIC_STATUS_FILTER) {
+      el.className = "py-1 px-1.5 rounded-lg bg-slate-900 text-white text-center transition";
+    } else {
+      el.className = "py-1 px-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 text-center transition";
+    }
+  });
+  renderActivityPicDropdownList();
+}
+
+function getVisibleActivityPicOptions() {
+  const searchEl = document.getElementById("lap-act-pic-search");
+  const q = String(searchEl?.value || "").trim().toLowerCase();
+  return LAP_ACT_AVAILABLE_PICS.filter(p => {
+    const isAct = isActivityEmployeeActive(p);
+    if (LAP_ACT_PIC_STATUS_FILTER === "ACTIVE" && !isAct) return false;
+    if (LAP_ACT_PIC_STATUS_FILTER === "INACTIVE" && isAct) return false;
+    if (q) {
+      const nama = String(p.nama_lengkap || p.nama || "").toLowerCase();
+      const nip = String(p.nip || "").toLowerCase();
+      const cab = String(p.cabang || "").toLowerCase();
+      if (!nama.includes(q) && !nip.includes(q) && !cab.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function updateActivityPicButtonLabel() {
+  const labelEl = document.getElementById("lap-act-pic-label");
+  if (!labelEl) return;
+  if (!LAP_ACT_PIC_FILTERS || LAP_ACT_PIC_FILTERS.length === 0) {
+    labelEl.innerText = "Semua PIC";
+    return;
+  }
+  if (LAP_ACT_PIC_FILTERS.length === 1) {
+    const found = LAP_ACT_AVAILABLE_PICS.find(p => String(p.nip) === String(LAP_ACT_PIC_FILTERS[0]));
+    labelEl.innerText = found ? (found.nama_lengkap || found.nama || found.nip) : LAP_ACT_PIC_FILTERS[0];
+    return;
+  }
+  labelEl.innerText = `${LAP_ACT_PIC_FILTERS.length} PIC dipilih`;
+}
+
+function renderActivityPicDropdownList() {
+  const container = document.getElementById("lap-act-pic-options");
+  if (!container) return;
+
+  const list = getVisibleActivityPicOptions();
+  if (list.length === 0) {
+    container.innerHTML = `<div class="py-3 text-center text-[11px] text-slate-400">PIC tidak ditemukan</div>`;
+    return;
+  }
+
+  container.innerHTML = list.map(p => {
+    const nip = String(p.nip || "");
+    const nama = p.nama_lengkap || p.nama || nip;
+    const isAct = isActivityEmployeeActive(p);
+    const checked = LAP_ACT_PIC_FILTERS.includes(nip);
+    const statusBadge = isAct
+      ? `<span class="px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold shrink-0">Aktif</span>`
+      : `<span class="px-1.5 py-0.2 rounded bg-rose-50 text-rose-600 border border-rose-200 text-[9px] font-bold shrink-0">Non-Aktif</span>`;
+
+    return `
+      <label class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl hover:bg-slate-50 cursor-pointer text-xs">
+        <div class="flex items-center space-x-2 min-w-0">
+          <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleActivityPicItem('${escapeHtml(nip)}')" class="rounded border-slate-300 text-teal-600 focus:ring-teal-500 shrink-0" />
+          <div class="min-w-0">
+            <div class="font-semibold text-slate-800 truncate text-[11px] ${!isAct ? 'text-slate-500' : ''}">${escapeHtml(nama)}</div>
+            <div class="text-[9px] text-slate-400 font-mono truncate">${escapeHtml(nip)}${p.cabang ? ` • ${escapeHtml(p.cabang)}` : ""}</div>
+          </div>
+        </div>
+        ${statusBadge}
+      </label>
+    `;
+  }).join("");
+}
+
+function toggleActivityPicItem(nip) {
+  const idx = LAP_ACT_PIC_FILTERS.indexOf(nip);
+  if (idx >= 0) {
+    LAP_ACT_PIC_FILTERS.splice(idx, 1);
+  } else {
+    LAP_ACT_PIC_FILTERS.push(nip);
+  }
+  updateActivityPicButtonLabel();
+  renderActivityPicDropdownList();
+  applyActivityFilters();
+}
+
+function selectAllActivityPic(selectAll) {
+  if (!selectAll) {
+    LAP_ACT_PIC_FILTERS = [];
+  } else {
+    const visible = getVisibleActivityPicOptions();
+    LAP_ACT_PIC_FILTERS = Array.from(new Set(visible.map(p => String(p.nip)).filter(Boolean)));
+  }
+  updateActivityPicButtonLabel();
+  renderActivityPicDropdownList();
+  applyActivityFilters();
 }
 
 async function fetchActivityReportData(forceRefresh = false) {
@@ -18273,13 +18506,14 @@ async function fetchActivityReportData(forceRefresh = false) {
   }
 
   try {
-    const [resVisits, resOnb, resGps, resUnits, resDlr, resFac] = await Promise.all([
+    const [resVisits, resOnb, resGps, resUnits, resDlr, resFac, resCover] = await Promise.all([
       supabaseClient.from("tr_laporan_visit").select("*").order("created_at", { ascending: false }).limit(2000),
       supabaseClient.from("tr_onboarding_log").select("*").order("created_at", { ascending: false }).limit(1000),
       supabaseClient.from("tr_gps_maint").select("*").order("created_at", { ascending: false }).limit(1000),
       supabaseClient.from("tr_visit_unit_check").select("*").limit(5000),
-      supabaseClient.from("m_dealer").select("dealer_id,dealer_name,cabang,status"),
-      supabaseClient.from("m_facility_unit").select("no_fasilitas,nopol,dealer_name,contract_status")
+      supabaseClient.from("m_dealer").select("dealer_id,dealer_name,cabang,status,area_cover,cover_area_id"),
+      supabaseClient.from("m_facility_unit").select("no_fasilitas,nopol,dealer_name,contract_status"),
+      supabaseClient.from("m_cover_area").select("id_area,nama_area,unit_id,pic_fac_id,pic_marketing_id,is_active").eq("is_active", true)
     ]);
 
     LAP_ACT_RAW_VISITS = resVisits.data || [];
@@ -18288,6 +18522,16 @@ async function fetchActivityReportData(forceRefresh = false) {
     LAP_ACT_RAW_UNIT_CHECKS = resUnits.data || [];
     LAP_ACT_RAW_DEALERS = resDlr.data || [];
     LAP_ACT_RAW_FACILITY_UNITS = resFac.data || [];
+
+    if (resCover && !resCover.error) {
+      LAP_ACT_COVER_AREAS = resCover.data || [];
+    } else if (resCover && resCover.error && String(resCover.error.message || "").includes("pic_fac_id")) {
+      const resCoverFb = await supabaseClient
+        .from("m_cover_area")
+        .select("id_area,nama_area,unit_id,pic_id,is_active")
+        .eq("is_active", true);
+      LAP_ACT_COVER_AREAS = resCoverFb.data || [];
+    }
 
     applyActivityFilters();
   } catch (err) {
@@ -18301,14 +18545,92 @@ function refreshActivityReportData() {
   fetchActivityReportData(true);
 }
 
+function getActivityEffectiveCoverScope(empMap) {
+  const hasUserCoverAreas = Array.isArray(ACTIVE_USER_COVER_AREAS) && ACTIVE_USER_COVER_AREAS.length > 0;
+  const userAreaIds = new Set(hasUserCoverAreas ? ACTIVE_USER_COVER_AREAS.map(a => a.id_area).filter(Boolean) : []);
+  const userAreaNames = new Set(hasUserCoverAreas ? ACTIVE_USER_COVER_AREAS.map(a => String(a.nama_area || "").trim().toLowerCase()).filter(Boolean) : []);
+
+  let picHasCoverArea = false;
+  let picAreaIds = new Set();
+  let picAreaNames = new Set();
+  let picFallbackBranches = null;
+
+  if (Array.isArray(LAP_ACT_PIC_FILTERS) && LAP_ACT_PIC_FILTERS.length > 0) {
+    const selectedEmpIds = new Set();
+    const branchSet = new Set();
+    LAP_ACT_PIC_FILTERS.forEach(nip => {
+      const emp = empMap[nip];
+      if (emp?.id) selectedEmpIds.add(emp.id);
+      const cabNorm = normalizeActivityBranchName(emp?.cabang);
+      if (cabNorm && !["pusat", "kantor pusat", "head office", "ho", "board of director"].includes(cabNorm) && !cabNorm.startsWith("area ")) {
+        branchSet.add(cabNorm);
+      }
+    });
+
+    if (selectedEmpIds.size > 0 && Array.isArray(LAP_ACT_COVER_AREAS) && LAP_ACT_COVER_AREAS.length > 0) {
+      const matchedAreas = LAP_ACT_COVER_AREAS.filter(a =>
+        selectedEmpIds.has(a.pic_fac_id) || selectedEmpIds.has(a.pic_marketing_id) || selectedEmpIds.has(a.pic_id)
+      );
+      if (matchedAreas.length > 0) {
+        picHasCoverArea = true;
+        matchedAreas.forEach(a => {
+          if (a.id_area) picAreaIds.add(a.id_area);
+          if (a.nama_area) picAreaNames.add(String(a.nama_area).trim().toLowerCase());
+        });
+      }
+    }
+
+    if (!picHasCoverArea && branchSet.size > 0) {
+      picFallbackBranches = branchSet;
+    }
+  }
+
+  if (hasUserCoverAreas && picHasCoverArea) {
+    const interIds = new Set([...userAreaIds].filter(id => picAreaIds.has(id)));
+    const interNames = new Set([...userAreaNames].filter(n => picAreaNames.has(n)));
+    return { hasCoverAreaRestriction: true, areaIds: interIds, areaNames: interNames, picFallbackBranches: null };
+  }
+  if (picHasCoverArea) {
+    return { hasCoverAreaRestriction: true, areaIds: picAreaIds, areaNames: picAreaNames, picFallbackBranches: null };
+  }
+  if (hasUserCoverAreas) {
+    return { hasCoverAreaRestriction: true, areaIds: userAreaIds, areaNames: userAreaNames, picFallbackBranches };
+  }
+
+  return { hasCoverAreaRestriction: false, areaIds: new Set(), areaNames: new Set(), picFallbackBranches };
+}
+
+function isDealerInActivityScope(dealer, coverScope) {
+  if (!dealer) return false;
+
+  // 1. Filter Cabang dropdown & User Scope (HO / AREA / CABANG)
+  if (!isActivityBranchAllowed(dealer.cabang)) return false;
+
+  // 2. Fallback cabang dari Field PIC terpilih jika PIC tsb tidak punya cover area di m_cover_area
+  if (coverScope?.picFallbackBranches && coverScope.picFallbackBranches.size > 0) {
+    const dCabNorm = normalizeActivityBranchName(dealer.cabang);
+    if (!coverScope.picFallbackBranches.has(dCabNorm)) return false;
+  }
+
+  // 3. Cover Area (m_cover_area): jika diset untuk user login atau Field PIC terpilih
+  if (coverScope?.hasCoverAreaRestriction) {
+    if (dealer.cover_area_id && coverScope.areaIds.has(dealer.cover_area_id)) return true;
+    if (dealer.area_cover && coverScope.areaNames.has(String(dealer.area_cover).trim().toLowerCase())) return true;
+    return false;
+  }
+
+  // 4. Fallback hierarchy seperti modul lain (jika user memiliki area_cover teks atau cabang/area/HO)
+  if (typeof isDealerInUserCoverArea === "function") {
+    return isDealerInUserCoverArea(dealer, CURRENT_USER);
+  }
+
+  return true;
+}
+
 function applyActivityFilters() {
-  const cabangSelect = document.getElementById("lap-act-filter-cabang");
-  const picSelect = document.getElementById("lap-act-filter-pic");
   const startInput = document.getElementById("lap-act-start-date");
   const endInput = document.getElementById("lap-act-end-date");
 
-  if (cabangSelect) LAP_ACT_CABANG_FILTER = cabangSelect.value;
-  if (picSelect) LAP_ACT_PIC_FILTER = picSelect.value;
   if (startInput && startInput.value) LAP_ACT_START_DATE = startInput.value;
   if (endInput && endInput.value) LAP_ACT_END_DATE = endInput.value;
 
@@ -18324,19 +18646,35 @@ function applyActivityFilters() {
     if (d.dealer_name) dealerMap[d.dealer_name.trim().toLowerCase()] = d;
   });
 
+  const coverScope = getActivityEffectiveCoverScope(empMap);
+  const hasPicFilter = Array.isArray(LAP_ACT_PIC_FILTERS) && LAP_ACT_PIC_FILTERS.length > 0;
+  const picFilterSet = new Set(LAP_ACT_PIC_FILTERS);
+
+  const passesVisitOrGpsScope = (row) => {
+    const dlr = dealerMap[(row.dealer_name || "").trim().toLowerCase()];
+    if (coverScope.hasCoverAreaRestriction) {
+      return dlr ? isDealerInActivityScope(dlr, coverScope) : false;
+    }
+    if (dlr && isDealerInActivityScope(dlr, coverScope)) return true;
+    const picCabang = empMap[row.nip]?.cabang || "";
+    const dlrCabang = dlr?.cabang || "";
+    if (coverScope.picFallbackBranches && coverScope.picFallbackBranches.size > 0) {
+      const picOk = isActivityBranchAllowed(picCabang) && coverScope.picFallbackBranches.has(normalizeActivityBranchName(picCabang));
+      const dlrOk = isActivityBranchAllowed(dlrCabang) && coverScope.picFallbackBranches.has(normalizeActivityBranchName(dlrCabang));
+      return picOk || dlrOk;
+    }
+    return isActivityBranchAllowed(picCabang) || isActivityBranchAllowed(dlrCabang);
+  };
+
   // Filter Visits (Visit Mitra)
   const filteredVisits = LAP_ACT_RAW_VISITS.filter(v => {
     const vDateStr = getLocalDateString(new Date(v.created_at));
     if (LAP_ACT_START_DATE && vDateStr < LAP_ACT_START_DATE) return false;
     if (LAP_ACT_END_DATE && vDateStr > LAP_ACT_END_DATE) return false;
 
-    if (LAP_ACT_PIC_FILTER !== "ALL" && v.nip !== LAP_ACT_PIC_FILTER) return false;
+    if (hasPicFilter && !picFilterSet.has(v.nip)) return false;
 
-    const picCabang = empMap[v.nip]?.cabang || "";
-    const dlrCabang = dealerMap[(v.dealer_name || "").trim().toLowerCase()]?.cabang || "";
-    if (!isActivityBranchAllowed(picCabang) && !isActivityBranchAllowed(dlrCabang)) return false;
-
-    return true;
+    return passesVisitOrGpsScope(v);
   });
 
   // Filter Onboardings (Visit Calon Mitra)
@@ -18345,7 +18683,7 @@ function applyActivityFilters() {
     if (LAP_ACT_START_DATE && oDateStr < LAP_ACT_START_DATE) return false;
     if (LAP_ACT_END_DATE && oDateStr > LAP_ACT_END_DATE) return false;
 
-    if (LAP_ACT_PIC_FILTER !== "ALL" && o.nip !== LAP_ACT_PIC_FILTER) return false;
+    if (hasPicFilter && !picFilterSet.has(o.nip)) return false;
 
     const picCabang = empMap[o.nip]?.cabang || "";
     const oCabang = o.cabang || "";
@@ -18360,13 +18698,9 @@ function applyActivityFilters() {
     if (LAP_ACT_START_DATE && gDateStr < LAP_ACT_START_DATE) return false;
     if (LAP_ACT_END_DATE && gDateStr > LAP_ACT_END_DATE) return false;
 
-    if (LAP_ACT_PIC_FILTER !== "ALL" && g.nip !== LAP_ACT_PIC_FILTER) return false;
+    if (hasPicFilter && !picFilterSet.has(g.nip)) return false;
 
-    const picCabang = empMap[g.nip]?.cabang || "";
-    const dlrCabang = dealerMap[(g.dealer_name || "").trim().toLowerCase()]?.cabang || "";
-    if (!isActivityBranchAllowed(picCabang) && !isActivityBranchAllowed(dlrCabang)) return false;
-
-    return true;
+    return passesVisitOrGpsScope(g);
   });
 
   // 1. SCORECARD: TOTAL KUNJUNGAN
@@ -18390,12 +18724,12 @@ function applyActivityFilters() {
   });
   const uniqueVisitedMitraCount = visitedMitraSet.size;
 
-  // Total active dealers in scope
+  // Total active dealers in scope (mengikuti Cover Area / Cabang / Area / HO + filter Cabang & Field PIC)
   const activeDealersInScope = LAP_ACT_RAW_DEALERS.filter(d => {
     const st = String(d.status || "").toLowerCase();
     const isActive = st !== "non-aktif" && !st.includes("tutup");
     if (!isActive) return false;
-    return isActivityBranchAllowed(d.cabang);
+    return isDealerInActivityScope(d, coverScope);
   });
   const totalActiveDealers = activeDealersInScope.length || 0;
   const ratioMitraPct = totalActiveDealers > 0
@@ -18415,8 +18749,8 @@ function applyActivityFilters() {
     const st = String(u.contract_status || "live").toLowerCase();
     const isLive = !st || st.includes("live") || st.includes("aktif");
     if (!isLive) return false;
-    const uCabang = dealerMap[(u.dealer_name || "").trim().toLowerCase()]?.cabang || "";
-    return isActivityBranchAllowed(uCabang);
+    const dlr = dealerMap[(u.dealer_name || "").trim().toLowerCase()];
+    return isDealerInActivityScope(dlr, coverScope);
   });
   liveUnitsInScope.forEach(u => {
     if (u.no_fasilitas) liveFacilityMap[u.no_fasilitas.trim().toLowerCase()] = u;
@@ -18636,6 +18970,7 @@ function prepareActivityFilteredItems(visits, onboardings, gpsLogs, empMap) {
     mapped.picName = emp.nama_lengkap || emp.nama || v.nip || "-";
     mapped.picNip = v.nip || "-";
     mapped.picCabang = emp.cabang || "-";
+    mapped.picIsActive = emp.nip ? isActivityEmployeeActive(emp) : true;
     list.push(mapped);
   });
 
@@ -18645,6 +18980,7 @@ function prepareActivityFilteredItems(visits, onboardings, gpsLogs, empMap) {
     mapped.picName = emp.nama_lengkap || emp.nama || o.nip || "-";
     mapped.picNip = o.nip || "-";
     mapped.picCabang = emp.cabang || stripActivityBranchPrefix(o.cabang) || "-";
+    mapped.picIsActive = emp.nip ? isActivityEmployeeActive(emp) : true;
     list.push(mapped);
   });
 
@@ -18654,6 +18990,7 @@ function prepareActivityFilteredItems(visits, onboardings, gpsLogs, empMap) {
     mapped.picName = emp.nama_lengkap || emp.nama || g.nip || "-";
     mapped.picNip = g.nip || "-";
     mapped.picCabang = emp.cabang || "-";
+    mapped.picIsActive = emp.nip ? isActivityEmployeeActive(emp) : true;
     list.push(mapped);
   });
 
@@ -18661,6 +18998,22 @@ function prepareActivityFilteredItems(visits, onboardings, gpsLogs, empMap) {
   list.sort((a, b) => (b.dateObj.getTime() || 0) - (a.dateObj.getTime() || 0));
   LAP_ACT_FILTERED_ITEMS = list;
 
+  renderActivityDrilldownList();
+}
+
+function handleActivityDetailSearch(val) {
+  LAP_ACT_DETAIL_SEARCH = String(val || "");
+  const clearBtn = document.getElementById("lap-act-detail-search-clear");
+  if (clearBtn) clearBtn.classList.toggle("hidden", !LAP_ACT_DETAIL_SEARCH.trim());
+  renderActivityDrilldownList();
+}
+
+function clearActivityDetailSearch() {
+  LAP_ACT_DETAIL_SEARCH = "";
+  const inputEl = document.getElementById("lap-act-detail-search");
+  const clearBtn = document.getElementById("lap-act-detail-search-clear");
+  if (inputEl) inputEl.value = "";
+  if (clearBtn) clearBtn.classList.add("hidden");
   renderActivityDrilldownList();
 }
 
@@ -18703,6 +19056,19 @@ function renderActivityDrilldownList() {
     items = items.filter(i => i.type === "GPS");
   }
 
+  const q = String(LAP_ACT_DETAIL_SEARCH || "").trim().toLowerCase();
+  if (q) {
+    items = items.filter(i =>
+      String(i.title || "").toLowerCase().includes(q)
+      || String(i.subtitle || "").toLowerCase().includes(q)
+      || String(i.notes || "").toLowerCase().includes(q)
+      || String(i.picName || "").toLowerCase().includes(q)
+      || String(i.picNip || "").toLowerCase().includes(q)
+      || String(i.picCabang || "").toLowerCase().includes(q)
+      || String(i.typeLabel || "").toLowerCase().includes(q)
+    );
+  }
+
   if (countEl) countEl.innerText = `Menampilkan ${items.length} aktivitas`;
 
   if (items.length === 0) {
@@ -18710,7 +19076,7 @@ function renderActivityDrilldownList() {
       <div class="py-10 text-center text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
         <i class="fa-solid fa-folder-open text-2xl mb-2 text-slate-300 block"></i>
         <p class="text-xs font-bold text-slate-600">Tidak ada data aktivitas</p>
-        <p class="text-[10px] text-slate-400 mt-0.5">Coba sesuaikan filter cabang, PIC, atau rentang tanggal</p>
+        <p class="text-[10px] text-slate-400 mt-0.5">Coba sesuaikan filter cabang, PIC, rentang tanggal, atau kata kunci pencarian</p>
       </div>
     `;
     return;
@@ -18718,6 +19084,9 @@ function renderActivityDrilldownList() {
 
   let html = "";
   items.slice(0, 50).forEach(item => {
+    const inactiveBadge = item.picIsActive === false
+      ? `<span class="px-1.5 py-0.2 rounded-full text-[8px] font-bold bg-rose-50 text-rose-600 border border-rose-200">Non-Aktif</span>`
+      : "";
     html += `
       <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs hover:border-slate-300 transition space-y-2.5">
         <div class="flex items-start justify-between gap-2">
@@ -18734,7 +19103,8 @@ function renderActivityDrilldownList() {
               <h5 class="font-bold text-xs text-slate-900 truncate leading-tight mt-0.5">${escapeHtml(item.title)}</h5>
             </div>
           </div>
-          <div class="text-right shrink-0">
+          <div class="text-right shrink-0 flex items-center gap-1 flex-wrap justify-end">
+            ${inactiveBadge}
             <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center space-x-1">
               <i class="fa-solid fa-user text-[8px] text-slate-400"></i>
               <span>${escapeHtml(item.picName)}</span>

@@ -19,24 +19,57 @@
 
     <!-- Filter Form Controls -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-      <!-- Filter Cabang -->
-      <div class="space-y-1">
+      <!-- Filter Cabang (Multi-Select) -->
+      <div class="space-y-1 relative" id="lap-act-cabang-dropdown-wrapper">
         <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
           <i class="fa-solid fa-building text-teal-600 mr-1"></i>Cabang
         </label>
-        <select id="lap-act-filter-cabang" onchange="handleActivityCabangChange()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-800 focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-100 transition outline-none">
-          <option value="ALL">Semua Cabang</option>
-        </select>
+        <button type="button" id="lap-act-cabang-btn" onclick="toggleActivityMultiDropdown('cabang', event)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-800 hover:bg-white focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-100 transition outline-none flex items-center justify-between gap-2 text-left">
+          <span id="lap-act-cabang-label" class="truncate">Semua Cabang</span>
+          <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 shrink-0"></i>
+        </button>
+        <div id="lap-act-cabang-panel" onclick="event.stopPropagation()" class="hidden absolute z-40 left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl p-2 space-y-1.5 min-w-[220px]">
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass text-[10px] text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="lap-act-cabang-search" oninput="renderActivityCabangDropdownList()" placeholder="Cari cabang..." class="w-full pl-7 pr-2 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-800 focus:bg-white focus:border-teal-500 outline-none" />
+          </div>
+          <div class="flex items-center justify-between px-1 text-[10px] font-bold">
+            <button type="button" onclick="selectAllActivityCabang(true)" class="text-teal-600 hover:text-teal-800">Pilih Semua</button>
+            <button type="button" onclick="selectAllActivityCabang(false)" class="text-slate-500 hover:text-slate-700">Reset (Semua)</button>
+          </div>
+          <div id="lap-act-cabang-options" class="max-h-48 overflow-y-auto space-y-0.5 pr-0.5">
+            <!-- Dynamic checkboxes -->
+          </div>
+        </div>
       </div>
 
-      <!-- Filter PIC -->
-      <div class="space-y-1">
+      <!-- Filter PIC (Multi-Select + Status Aktif/Non-Aktif) -->
+      <div class="space-y-1 relative" id="lap-act-pic-dropdown-wrapper">
         <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
           <i class="fa-solid fa-user text-teal-600 mr-1"></i>Field PIC
         </label>
-        <select id="lap-act-filter-pic" onchange="applyActivityFilters()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-800 focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-100 transition outline-none">
-          <option value="ALL">Semua PIC</option>
-        </select>
+        <button type="button" id="lap-act-pic-btn" onclick="toggleActivityMultiDropdown('pic', event)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-800 hover:bg-white focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-100 transition outline-none flex items-center justify-between gap-2 text-left">
+          <span id="lap-act-pic-label" class="truncate">Semua PIC</span>
+          <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 shrink-0"></i>
+        </button>
+        <div id="lap-act-pic-panel" onclick="event.stopPropagation()" class="hidden absolute z-40 left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl p-2 space-y-1.5 min-w-[260px]">
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass text-[10px] text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="lap-act-pic-search" oninput="renderActivityPicDropdownList()" placeholder="Cari nama atau NIP PIC..." class="w-full pl-7 pr-2 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-800 focus:bg-white focus:border-teal-500 outline-none" />
+          </div>
+          <div class="grid grid-cols-3 gap-1 text-[10px] font-bold">
+            <button type="button" id="lap-act-pic-st-all" onclick="setActivityPicStatusFilter('ALL')" class="py-1 px-1.5 rounded-lg bg-slate-900 text-white text-center transition">Semua</button>
+            <button type="button" id="lap-act-pic-st-active" onclick="setActivityPicStatusFilter('ACTIVE')" class="py-1 px-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 text-center transition">Aktif</button>
+            <button type="button" id="lap-act-pic-st-inactive" onclick="setActivityPicStatusFilter('INACTIVE')" class="py-1 px-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 text-center transition">Non-Aktif</button>
+          </div>
+          <div class="flex items-center justify-between px-1 text-[10px] font-bold">
+            <button type="button" onclick="selectAllActivityPic(true)" class="text-teal-600 hover:text-teal-800">Pilih Semua</button>
+            <button type="button" onclick="selectAllActivityPic(false)" class="text-slate-500 hover:text-slate-700">Reset (Semua)</button>
+          </div>
+          <div id="lap-act-pic-options" class="max-h-52 overflow-y-auto space-y-0.5 pr-0.5">
+            <!-- Dynamic checkboxes -->
+          </div>
+        </div>
       </div>
 
       <!-- Filter Date Range -->
@@ -187,6 +220,17 @@
         <span id="lap-act-scope-badge" class="hidden text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-full"></span>
         <span id="lap-act-list-count" class="text-[10px] font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full">Menampilkan 0 aktivitas</span>
       </div>
+    </div>
+
+    <!-- Search Aktivitas -->
+    <div class="relative">
+      <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 text-xs pointer-events-none">
+        <i class="fa-solid fa-magnifying-glass"></i>
+      </span>
+      <input type="text" id="lap-act-detail-search" oninput="handleActivityDetailSearch(this.value)" placeholder="Cari nama mitra, PIC, NIP, cabang, atau catatan aktivitas..." class="w-full pl-8 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition" />
+      <button type="button" id="lap-act-detail-search-clear" onclick="clearActivityDetailSearch()" class="hidden absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 text-xs" title="Hapus pencarian">
+        <i class="fa-solid fa-circle-xmark"></i>
+      </button>
     </div>
 
     <!-- Filter Tabs Jenis Aktivitas -->
