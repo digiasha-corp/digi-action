@@ -27,10 +27,15 @@ const server = http.createServer((req, res) => {
 
   let cleanUrl = req.url.split('?')[0].split('#')[0];
 
-  // Local Serverless API route handlers (/api/mceasy & /api/sync-mceasy)
-  if (cleanUrl === '/api/mceasy' || cleanUrl === '/api/sync-mceasy') {
+  // Local Serverless API route handlers (/api/mceasy, /api/sync-mceasy, /api/sync-gps-v2)
+  if (cleanUrl === '/api/mceasy' || cleanUrl === '/api/sync-mceasy' || cleanUrl === '/api/sync-gps-v2') {
     try {
-      const handlerPath = cleanUrl === '/api/mceasy' ? './api/mceasy.js' : './api/sync-mceasy.js';
+      const routeMap = {
+        '/api/mceasy': './api/mceasy.js',
+        '/api/sync-mceasy': './api/sync-mceasy.js',
+        '/api/sync-gps-v2': './api/sync-gps-v2.js',
+      };
+      const handlerPath = routeMap[cleanUrl];
       delete require.cache[require.resolve(handlerPath)];
       const apiHandler = require(handlerPath);
       Promise.resolve(apiHandler(req, res)).catch((err) => {

@@ -340,11 +340,11 @@ const ROLE_PERMISSIONS = {
   "Field PIC": ["priority", "visit", "onboarding", "pipeline", "gps", "history", "ketentuan"]
 };
 
-// Data Kantor untuk Geofencing Presensi (Sinkron Dinamis dengan Sheet M_WORK_LOCATION)
+// Data Kantor untuk Geofencing Presensi & Stok GPS (Sinkron Dinamis dengan hr_work_locations di Organization Setting)
 let OFFICE_LOCATIONS = [
-  { location_id: "LOC-HO", name: "Kantor Pusat", lat: -6.295216911, long: 106.6385914, maxRadiusMeter: 100, address: "Ruko District 91 Blo B No 10" },
-  { location_id: "LOC-MKS", name: "Kantor Makassar", lat: -5.20284262, long: 119.4691989, maxRadiusMeter: 100, address: "Ruko Citra Garden Blok B 20, Jl. Yusuf Bauty, Batangkaluku, Gowa, Sulawesi Selatan" },
-  { location_id: "LOC-BPP", name: "Kantor Balikpapan", lat: -1.274603726, long: 116.8371567, maxRadiusMeter: 100, address: "Jl. APT Pranoto No.10, Gunungsari Ilir, Balikpapan Tengah, Kalimantan Timur" }
+  { location_id: "WL-HO-01", name: "Head Office", lat: -6.2952169, long: 106.6385914, maxRadiusMeter: 100, address: "Ruko District 91 Blo B No 10" },
+  { location_id: "WL-MKS", name: "Gowa Office", lat: -5.2028426, long: 119.4691989, maxRadiusMeter: 100, address: "Ruko Citra Garden Blok B 20, Jl. Yusuf Bauty, Batangkaluku, Gowa, Sulawesi Selatan" },
+  { location_id: "WL-BPP", name: "Balikpapan Office", lat: -1.2746037, long: 116.8371567, maxRadiusMeter: 100, address: "Jl. APT Pranoto No.10, Gunungsari Ilir, Balikpapan Tengah, Kalimantan Timur" }
 ];
 
 // State Global Aplikasi (Diisi Dinamis dari API)
@@ -353,6 +353,7 @@ let APP_STATE = {
   units: [],
   idleGps: [],
   assignments: [],
+  orgUnits: [],
   masterVehiclesGps: {}
 };
 
@@ -445,19 +446,36 @@ function isDealerInUserCoverArea(dealer, user = CURRENT_USER) {
     }
   }
 
-  // 2. JIKA USER TIDAK MEMILIKI AREA_COVER SPESIFIK (Fallback ke Cabang Pengguna):
+  // 2. JIKA USER TIDAK MEMILIKI AREA_COVER SPESIFIK (Fallback ke Unit Organisasi / Cabang Pengguna):
   // Cek apakah user adalah entitas pusat / BOD / HO / Super Admin yang berhak memantau seluruh cabang
   const userCabang = String(user.cabang || "").trim();
   const userCabangClean = clean(userCabang);
   const userRole = String(user.role || user.jabatan || "").toLowerCase();
+  const userUnitId = String(user.unit_id || user.location_id || "").trim();
+
+  // Resolusi tipe_unit dari profil sesi atau master hr_organization_units (HO / AREA / CABANG)
+  const orgUnits = Array.isArray(APP_STATE.orgUnits) ? APP_STATE.orgUnits : [];
+  const matchedOrgUnit = orgUnits.find(u =>
+    (userUnitId && String(u.id_unit || "").trim().toLowerCase() === userUnitId.toLowerCase()) ||
+    (userCabangClean && clean(u.nama_unit) === userCabangClean) ||
+    (userCabangClean && clean(u.id_unit) === userCabangClean)
+  );
+  const resolvedTipeUnit = String(user.tipe_unit || matchedOrgUnit?.tipe_unit || "").trim().toUpperCase();
 
   const isGlobalEntity = !userCabang ||
+    resolvedTipeUnit === "HO" ||
     userCabangClean === "pusat" ||
     userCabangClean === "kantorpusat" ||
     userCabangClean === "headoffice" ||
     userCabangClean === "ho" ||
     userCabangClean.includes("boardofdirector") ||
     userCabangClean.includes("bod") ||
+    userCabangClean === "bussinessdivision" ||
+    userCabangClean === "businessdivision" ||
+    userCabangClean === "creditunit" ||
+    userCabangClean === "riskoperationaldepartmet" ||
+    userCabangClean === "riskoperationaldepartment" ||
+    userCabangClean === "taxationunit" ||
     userCabangClean.includes("all") ||
     userRole.includes("super admin") ||
     userRole.includes("director") ||
@@ -466,6 +484,20 @@ function isDealerInUserCoverArea(dealer, user = CURRENT_USER) {
 
   if (isGlobalEntity) {
     return true;
+  }
+
+  // Jika user berada di level AREA (misal: Area Jadetabek / Area Sulsel / Area Kaltim),
+  // izinkan seluruh dealer yang berada di cabang-cabang bawahan area tersebut
+  if (resolvedTipeUnit === "AREA" && matchedOrgUnit?.id_unit) {
+    const childBranchCleans = orgUnits
+      .filter(u => u.parent_unit_id === matchedOrgUnit.id_unit && String(u.tipe_unit || "").toUpperCase() === "CABANG")
+      .map(u => clean(u.nama_unit))
+      .filter(Boolean);
+    if (childBranchCleans.length > 0) {
+      const dCabangClean = clean(dealer.cabang);
+      if (!dCabangClean) return false;
+      return childBranchCleans.some(bc => dCabangClean === bc || dCabangClean.includes(bc) || bc.includes(dCabangClean));
+    }
   }
 
   // Jika user adalah orang cabang (misal: "Cabang Tangerang 1"):
@@ -651,7 +683,7 @@ async function supabaseLogin(identifier, password) {
     .select(`
       *,
       hr_job_positions ( nama_jabatan ),
-      hr_organization_units ( nama_unit )
+      hr_organization_units ( id_unit, nama_unit, tipe_unit, parent_unit_id )
     `)
     .eq("user_id", authData.user.id)
     .limit(1);
@@ -689,6 +721,8 @@ async function supabaseLogin(identifier, password) {
 
   const jabatanName = emp.hr_job_positions?.nama_jabatan || "Karyawan";
   const unitName = emp.hr_organization_units?.nama_unit || "Pusat";
+  const unitId = emp.location_id || emp.hr_organization_units?.id_unit || "";
+  const tipeUnit = emp.hr_organization_units?.tipe_unit || "";
 
   return {
     success: true,
@@ -700,6 +734,8 @@ async function supabaseLogin(identifier, password) {
       nama: emp.name,
       jabatan: jabatanName,
       cabang: unitName,
+      unit_id: unitId,
+      tipe_unit: tipeUnit,
       area_cover: "",
       role: jabatanName,
       role_id: emp.position_id, // Disimpan agar form/menu lama yang mengecek role_id tidak crash
@@ -719,11 +755,12 @@ async function supabaseGetMasterData() {
   }
   if (!supabaseClient) throw new Error("Supabase Client belum terinisialisasi");
 
-  const [resLoc, resDlr, resFac, resGps] = await Promise.all([
+  const [resLoc, resDlr, resFac, resGps, resOrg] = await Promise.all([
     supabaseClient.from("hr_work_locations").select("*"),
     supabaseClient.from("m_dealer").select("*").order("dealer_name"),
     supabaseClient.from("m_facility_unit").select("*").order("dealer_name"),
-    supabaseClient.from("gps_devices").select("*")
+    supabaseClient.from("gps_devices").select("*"),
+    supabaseClient.from("hr_organization_units").select("id_unit, nama_unit, tipe_unit, parent_unit_id, work_location_id, is_active")
   ]);
 
   // Ambil antrean concern supervisor dari t_priority_action
@@ -922,7 +959,8 @@ async function supabaseGetMasterData() {
     units,
     idleGps,
     assignments,
-    workLocations
+    workLocations,
+    orgUnits: resOrg?.data || []
   };
 }
 
@@ -1366,7 +1404,15 @@ async function supabaseSubmitGpsMaintenance(data) {
     }
   }
 
-  const officeStockLoc = data.work_location_name || "Kantor Pusat";
+  const fallbackBranch = data.dealer_cabang || data.currentUser?.cabang || "";
+  const officeStockLoc =
+    (typeof normalizeStockWorkLocationName === "function"
+      ? normalizeStockWorkLocationName(data.work_location_name)
+      : data.work_location_name) ||
+    (typeof getTargetGpsLocationForBranch === "function"
+      ? getTargetGpsLocationForBranch(fallbackBranch)
+      : "") ||
+    "Head Office";
   const installedPos = data.nopol ? `Terpasang di ${data.nopol}` : (data.dealer_name || "Armada Mitra");
   if (data.act_type === "Ganti GPS") {
     if (data.imei_lama && data.imei_lama !== "-") {
@@ -1893,6 +1939,7 @@ async function syncMasterDataFromApi() {
       APP_STATE.units = res.units || [];
       APP_STATE.idleGps = res.idleGps || [];
       APP_STATE.assignments = res.assignments || [];
+      APP_STATE.orgUnits = res.orgUnits || [];
       if (res.workLocations && res.workLocations.length > 0) {
         OFFICE_LOCATIONS = res.workLocations;
       }
@@ -1992,6 +2039,13 @@ async function syncMasterDataFromApi() {
       if (typeof renderPriorityList === "function") {
         const pCont = document.getElementById("priority-list-container");
         if (pCont) renderPriorityList();
+      }
+      if (typeof populateGpsDealerDropdown === "function") {
+        const gSel = document.getElementById("gps-select-dealer");
+        if (gSel) {
+          populateGpsDealerDropdown();
+          if (typeof populateIdleImeiOptions === "function") populateIdleImeiOptions();
+        }
       }
 
       return res;
@@ -6836,19 +6890,34 @@ async function fetchUserCoverAreas() {
 
     let employeeId = CURRENT_USER.id || CURRENT_USER.employee_id;
 
-    // Jika user login lama belum memiliki field .id di localStorage, cari berdasarkan NIP atau user_id
-    if (!employeeId && (CURRENT_USER.nip || CURRENT_USER.user_id)) {
-      let query = supabaseClient.from("hr_employees").select("id").limit(1);
-      if (CURRENT_USER.nip) {
+    // Jika user login lama belum memiliki field .id atau .tipe_unit di localStorage, sinkronkan dari hr_employees
+    if ((!employeeId || !CURRENT_USER.tipe_unit) && (employeeId || CURRENT_USER.nip || CURRENT_USER.user_id)) {
+      let query = supabaseClient
+        .from("hr_employees")
+        .select("id, location_id, hr_organization_units(id_unit, nama_unit, tipe_unit)")
+        .limit(1);
+      if (employeeId) {
+        query = query.eq("id", employeeId);
+      } else if (CURRENT_USER.nip) {
         query = query.eq("nip", CURRENT_USER.nip);
       } else {
         query = query.eq("user_id", CURRENT_USER.user_id);
       }
       const { data: empData } = await query;
       if (empData && empData.length > 0) {
-        employeeId = empData[0].id;
+        const empRow = empData[0];
+        employeeId = empRow.id;
         CURRENT_USER.id = employeeId;
         CURRENT_USER.employee_id = employeeId;
+        if (empRow.location_id || empRow.hr_organization_units?.id_unit) {
+          CURRENT_USER.unit_id = empRow.location_id || empRow.hr_organization_units?.id_unit;
+        }
+        if (empRow.hr_organization_units?.tipe_unit) {
+          CURRENT_USER.tipe_unit = empRow.hr_organization_units.tipe_unit;
+        }
+        if (empRow.hr_organization_units?.nama_unit && !CURRENT_USER.cabang) {
+          CURRENT_USER.cabang = empRow.hr_organization_units.nama_unit;
+        }
         try {
           localStorage.setItem("DIGIASHA_AUTH_USER", JSON.stringify(CURRENT_USER));
         } catch (e) { }
@@ -11588,16 +11657,59 @@ function onGpsKendaraanSelected(nopol) {
   if (inputImeiLama) inputImeiLama.value = imeiLama || "-";
 }
 
+function normalizeStockWorkLocationName(rawName) {
+  const raw = String(rawName || "").trim();
+  if (!raw) return "";
+  const low = raw.toLowerCase();
+  if (low === "kantor pusat") return "Head Office";
+  if (low === "kantor makassar") return "Gowa Office";
+  if (low === "kantor balikpapan") return "Balikpapan Office";
+  const exactWl = (OFFICE_LOCATIONS || []).find(o => String(o.name || "").trim().toLowerCase() === low);
+  return exactWl ? exactWl.name : raw;
+}
+
 function getTargetGpsLocationForBranch(branchName) {
-  const b = String(branchName || "").toLowerCase();
+  const raw = String(branchName || "").trim();
+  if (!raw) return "";
+  const b = raw.toLowerCase();
+
+  // 1. Jika sama persis dengan nama salah satu Work Location di Organization Setting
+  const directLoc = (OFFICE_LOCATIONS || []).find(o => String(o.name || "").trim().toLowerCase() === b);
+  if (directLoc) return directLoc.name;
+
+  // 2. Cari lewat relasi resmi hr_organization_units.work_location_id -> hr_work_locations
+  const orgUnits = Array.isArray(APP_STATE?.orgUnits) ? APP_STATE.orgUnits : [];
+  if (orgUnits.length > 0) {
+    const matchedUnit = orgUnits.find(u => {
+      const uName = String(u.nama_unit || "").trim().toLowerCase();
+      const uId = String(u.id_unit || "").trim().toLowerCase();
+      return uName === b || uId === b || (uName && b.includes(uName)) || (uName && uName.includes(b));
+    });
+    if (matchedUnit) {
+      let wlId = matchedUnit.work_location_id || null;
+      if (!wlId && matchedUnit.parent_unit_id) {
+        const parentUnit = orgUnits.find(p => String(p.id_unit) === String(matchedUnit.parent_unit_id));
+        if (parentUnit?.work_location_id) wlId = parentUnit.work_location_id;
+      }
+      if (wlId) {
+        const linkedLoc = (OFFICE_LOCATIONS || []).find(o => String(o.location_id) === String(wlId));
+        if (linkedLoc?.name) return linkedLoc.name;
+      }
+    }
+  }
+
+  // 3. Fallback pemetaan wilayah ke nama resmi Work Location
   if (b.includes("makassar") || b.includes("mks") || b.includes("sulsel") || b.includes("gowa")) {
-    return "Kantor Makassar";
+    const mksLoc = (OFFICE_LOCATIONS || []).find(o => /gowa|makassar/i.test(o.name || ""));
+    return mksLoc ? mksLoc.name : "Gowa Office";
   }
   if (b.includes("balikpapan") || b.includes("bpp") || b.includes("kaltim")) {
-    return "Kantor Balikpapan";
+    const bppLoc = (OFFICE_LOCATIONS || []).find(o => /balikpapan/i.test(o.name || ""));
+    return bppLoc ? bppLoc.name : "Balikpapan Office";
   }
-  if (b.includes("tangerang") || b.includes("tgr") || b.includes("pusat") || b.includes("ho") || b.includes("jadetabek") || b.includes("head office")) {
-    return "Kantor Pusat";
+  if (b.includes("tangerang") || b.includes("tgr") || b.includes("pusat") || b.includes("ho") || b.includes("jadetabek") || b.includes("head office") || b.includes("director")) {
+    const hoLoc = (OFFICE_LOCATIONS || []).find(o => /head office/i.test(o.name || ""));
+    return hoLoc ? hoLoc.name : "Head Office";
   }
   return "";
 }
@@ -11616,9 +11728,10 @@ function getFilteredIdleGpsList() {
     return allIdle;
   }
 
+  const targetLower = targetLocation.toLowerCase();
   const branchFiltered = allIdle.filter(g => {
-    const pos = String(g.posisi_stock || g.tipe || "").trim();
-    return pos.toLowerCase().includes(targetLocation.toLowerCase());
+    const posNorm = normalizeStockWorkLocationName(g.posisi_stock || g.tipe || "").toLowerCase();
+    return posNorm === targetLower || posNorm.includes(targetLower);
   });
 
   return branchFiltered;
@@ -12066,11 +12179,12 @@ function renderGpsRealtimeCheckResult(state, userCoords) {
         </div>
         <div class="text-[10px] text-slate-600 bg-slate-50 rounded-lg p-2 space-y-1 border border-slate-100">
           <div class="flex items-center justify-between">
-            <span>Paket Terakhir: <b>${escapeHtml(formatGpsTimeWib(d.last_packet))}</b></span>
+            <span>Komunikasi GSM: <b>${escapeHtml(formatGpsTimeWib(d.last_receive || d.last_packet))}</b></span>
             <span>Sinyal GSM: <b>${d.signal_strength ?? "-"}/5</b></span>
           </div>
+          ${d.last_packet ? `<div class="text-slate-500">Titik Satelit Terakhir: <b>${escapeHtml(formatGpsTimeWib(d.last_packet))}</b></div>` : ""}
           ${d.latest_status_alert ? `<div class="text-slate-500">Alert Terakhir: <b>${escapeHtml(d.latest_status_alert.alertType)}</b> (${escapeHtml(formatGpsTimeWib(d.latest_status_alert.date))})</div>` : ""}
-          ${gmapsLink ? `<div class="pt-0.5"><a href="${gmapsLink}" target="_blank" rel="noopener" class="inline-flex items-center space-x-1 text-sky-700 hover:text-sky-900 font-bold underline"><i class="fa-solid fa-map-location-dot"></i><span>Lihat Posisi GPS di Google Maps</span></a></div>` : ""}
+          ${(d.gmaps_url || gmapsLink) ? `<div class="pt-0.5"><a href="${d.gmaps_url || gmapsLink}" target="_blank" rel="noopener" class="inline-flex items-center space-x-1 text-sky-700 hover:text-sky-900 font-bold underline"><i class="fa-solid fa-map-location-dot"></i><span>Lihat Posisi GPS di Google Maps</span></a></div>` : ""}
         </div>
         ${state.warnings.length > 0 ? `
           <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
@@ -12330,6 +12444,9 @@ async function handleGpsSubmit(e) {
 
   const hasValidGeo = CURRENT_USER_GEO && typeof CURRENT_USER_GEO.lat === "number" && !isNaN(CURRENT_USER_GEO.lat) && typeof CURRENT_USER_GEO.long === "number" && !isNaN(CURRENT_USER_GEO.long);
   const geoText = hasValidGeo ? `${CURRENT_USER_GEO.lat.toFixed(5)}, ${CURRENT_USER_GEO.long.toFixed(5)}` : "-";
+  const maintGmapsUrl =
+    (GPS_REALTIME_CHECK_STATE?.data?.gmaps_url) ||
+    (hasValidGeo ? `https://www.google.com/maps?q=${CURRENT_USER_GEO.lat},${CURRENT_USER_GEO.long}` : "");
 
   let waText = `*LAPORAN AKTIVITAS GPS MAINTENANCE*\n------------------------------------\n*Aktivitas:* ${actType}\n*Mitra:* ${dealerName}\n*No Fasilitas:* ${noFasilitas || '-'}\n*Kendaraan:* ${nopol} - ${unitDesc}\n`;
   if (actType === "Ganti GPS") {
@@ -12339,7 +12456,7 @@ async function handleGpsSubmit(e) {
   } else if (actType === "Pasang GPS") {
     waText += `• IMEI Terpasang: ${imeiBaru} [Foto IMEI & Posisi OK]\n`;
   }
-  waText += `• Catatan Teknis: ${finalCatatanTeknis}\n• Geotag: ${geoText}\n------------------------------------\n_Dikirim via Digiasha Field App_`;
+  waText += `• Catatan Teknis: ${finalCatatanTeknis}\n• Geotag: ${geoText}${maintGmapsUrl ? `\n• Link GMaps: ${maintGmapsUrl}` : ""}\n------------------------------------\n_Dikirim via Digiasha Field App_`;
 
   const submitBtn = document.getElementById("btn-submit-gps-btn");
   const origBtnHtml = submitBtn ? submitBtn.innerHTML : "";
@@ -12362,6 +12479,7 @@ async function handleGpsSubmit(e) {
       catatan_teknis: finalCatatanTeknis,
       lat: hasValidGeo ? CURRENT_USER_GEO.lat : null,
       long: hasValidGeo ? CURRENT_USER_GEO.long : null,
+      dealer_cabang: (APP_STATE.dealers || []).find(d => d.dealer_name === dealerName || d.dealer_id === dealerSelect.value)?.cabang || "",
       work_location_name: (CURRENT_USER_GEO && CURRENT_USER_GEO.nearestOffice) ? CURRENT_USER_GEO.nearestOffice.name : "",
       currentUser: CURRENT_USER
     });
@@ -12391,6 +12509,9 @@ async function handleGpsSubmit(e) {
     };
     syncUnitInList(APP_STATE.units);
     (MASTER_DEALER_PRIORITY_DATA || []).forEach(d => syncUnitInList(d.units));
+
+    // Sinkronkan juga tabel gps_realtime di background agar relasi fasilitas & IMEI langsung ter-update
+    fetch("/api/sync-gps-v2", { method: "POST" }).catch(() => {});
 
     // Reset form & foto agar siap untuk input berikutnya
     removeGpsOldPhoto();
@@ -12517,10 +12638,17 @@ function addDaysYmd(ymd, days) {
 }
 
 function evaluateFacItemStatusAndCooldown(item) {
-  item.can_respond_as_fac = isUserAssignedFacForItem(item);
   const cleanImei = String(item.imei || "").replace(/\s+/g, "").trim();
   const t = cleanImei ? FAC_MCEASY_TRACKING_MAP.get(cleanImei) : null;
   item.telemetry = t || null;
+
+  // Lengkapi metadata cabang/cover area dari gps_realtime bila belum terisi di memori lokal
+  if (t) {
+    if ((!item.cabang || item.cabang === "-") && t.cabang) item.cabang = t.cabang;
+    if (!item.cover_area_id && t.cover_area_id) item.cover_area_id = t.cover_area_id;
+    if (!item.area_cover && t.area_cover) item.area_cover = t.area_cover;
+  }
+  item.can_respond_as_fac = isUserAssignedFacForItem(item);
 
   // 1. Hitung 100% status concern secara otomatis dari kontrak + telemetri McEasy
   const autoCodes = [];
@@ -12619,8 +12747,8 @@ async function loadFacMcEasyTrackingFromSupabase() {
 
     const [trackRes, respRes, facAreaRes] = await Promise.all([
       supabaseClient
-        .from("vehicles_tracking")
-        .select("vehicle_id,imei,plate_number,latitude,longitude,battery,signal_strength,motion_status,gps_updated_at,synced_at,is_offline,offline_reason,is_low_battery,is_out_of_geofence,nearest_geofence_label,distance_from_geofence_m,has_removal_alert,removal_alert_at,km_today,km_daily_avg,gmaps_url,auto_status_codes")
+        .from("gps_realtime")
+        .select("imei,vehicle_id,license_plate_mceasy,last_packet,last_receive,last_motion,last_status_chg,latitude,longitude,speed,motion_status,battery,signal_strength,gsm_alarm_set,sum_distance,no_fasilitas,nopol,unit_desc,contract_status,dealer_name,cabang,cover_area_id,area_cover,is_offline,offline_reason,is_low_battery,has_removal_alert,removal_alert_at,is_out_of_geofence,nearest_geofence_label,distance_from_geofence_m,km_today,km_daily_avg,gmaps_url,auto_status_codes,synced_at")
         .limit(500),
       supabaseClient
         .from("tr_gps_daily_responses")
@@ -12693,7 +12821,7 @@ async function triggerFacMcEasySyncNow() {
   if (infoEl) infoEl.innerText = "Menarik data live & alert dari McEasy...";
 
   try {
-    const res = await fetch("/api/sync-mceasy", { method: "POST" });
+    const res = await fetch("/api/sync-gps-v2", { method: "POST" });
     const json = await res.json();
     if (!res.ok || !json.success) {
       throw new Error(json.message || `HTTP ${res.status}`);
@@ -13336,24 +13464,25 @@ async function submitFacGpsReport() {
   waText += `GPS Belum Terpasang : ${myFacUnits.filter(u => u.status_kontrak === "LIVE" && !u.gps_installed).length}\n`;
   waText += `GPS Belum Diambil : ${myFacUnits.filter(u => u.status_kontrak === "EXPIRED" && u.gps_installed).length}\n\n`;
 
-  const formatList = (arr) =>
+  const formatList = (arr, includeGmaps = false) =>
     arr.length === 0
       ? "-\n"
       : arr
           .map(item => {
             const planStr = item.plan_date ? ` [Plan: ${item.plan_date}]` : "";
             const ketStr = item.catatan ? ` (${item.catatan})` : "";
-            return `- ${item.dealer} - ${item.asset_desc.split(" (")[0]}${planStr}${ketStr}`;
+            const gmapsStr = includeGmaps && item.telemetry?.gmaps_url ? `\n  Maps: ${item.telemetry.gmaps_url}` : "";
+            return `- ${item.dealer} - ${item.asset_desc.split(" (")[0]}${planStr}${ketStr}${gmapsStr}`;
           })
           .join("\n") + "\n";
 
-  waText += `GPS Belum Terpasang\n${formatList(myFacUnits.filter(u => u.status_codes.includes("3")))}\n`;
-  waText += `GPS Belum Ambil\n${formatList(myFacUnits.filter(u => u.status_codes.includes("2")))}\n`;
+  waText += `GPS Belum Terpasang\n${formatList(myFacUnits.filter(u => u.status_codes.includes("3")), false)}\n`;
+  waText += `GPS Belum Ambil\n${formatList(myFacUnits.filter(u => u.status_codes.includes("2")), true)}\n`;
   waText += `*Concern Notif GPS*\n`;
-  waText += `*GPS Offline*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("7")))}\n`;
-  waText += `*GPS Lepas*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("6")))}\n`;
-  waText += `*Baterai GPS Lemah*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("4")))}\n`;
-  waText += `*Unit Tidak Dishowroom*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("5")))}`;
+  waText += `*GPS Offline*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("7")), true)}\n`;
+  waText += `*GPS Lepas*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("6")), true)}\n`;
+  waText += `*Baterai GPS Lemah*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("4")), true)}\n`;
+  waText += `*Unit Tidak Dishowroom*\n${formatList(myFacUnits.filter(u => u.status_codes.includes("5")), true)}`;
 
   try {
     await callApi("submitFacGpsReport", {
@@ -13457,40 +13586,58 @@ let SETTINGS_GPS_DATA = [];
 let SETTINGS_CURRENT_DEALER_ID = null;
 let SETTINGS_CURRENT_OFFICE_ID = null;
 
+async function refreshWorkLocationsForGpsSettings() {
+  if (!supabaseClient) return;
+  try {
+    const { data, error } = await supabaseClient
+      .from("hr_work_locations")
+      .select("*")
+      .eq("is_active", true)
+      .order("nama_lokasi");
+    if (!error && Array.isArray(data) && data.length > 0) {
+      OFFICE_LOCATIONS = data.map(l => ({
+        location_id: l.id_work_location,
+        name: l.nama_lokasi,
+        lat: parseFloat(l.latitude),
+        long: parseFloat(l.longitude),
+        maxRadiusMeter: parseInt(l.radius_meter || 100),
+        address: l.alamat_lengkap || ""
+      }));
+    }
+  } catch (e) {
+    console.warn("refreshWorkLocationsForGpsSettings warning:", e);
+  }
+}
+
 async function initSettingsScreen() {
-  switchSettingsTab("emp");
-  loadEmployeesForSettings();
+  switchSettingsTab("banner");
+  await refreshWorkLocationsForGpsSettings();
   loadBannersForSettings();
-  loadDealerSettings();
-  loadOfficeLocationsForSettings();
   loadGpsInventoryForSettings();
-  await syncRolePermissionsFromSupabase();
-  loadRolePermissionsSettings();
 }
 
 function switchSettingsTab(tab) {
-  const tabs = ["emp", "banner", "dealer", "office", "gps"];
+  const validTab = tab === "gps" ? "gps" : "banner";
+  const tabs = ["banner", "gps"];
   tabs.forEach(t => {
     const el = document.getElementById(`settings-tab-${t}`);
     const btn = document.getElementById(`tab-btn-${t}`);
     if (el) {
-      if (t === tab) el.classList.remove("hidden");
+      if (t === validTab) el.classList.remove("hidden");
       else el.classList.add("hidden");
     }
     if (btn) {
-      if (t === tab) {
+      if (t === validTab) {
         btn.className = "flex-1 py-2 px-3 rounded-xl transition text-center whitespace-nowrap bg-white text-slate-900 shadow-sm font-bold";
       } else {
         btn.className = "flex-1 py-2 px-3 rounded-xl transition text-center whitespace-nowrap text-slate-600 hover:text-slate-900 font-bold";
       }
     }
   });
-  if (tab === "emp") {
-    if (SETTINGS_EMPLOYEES_DATA && SETTINGS_EMPLOYEES_DATA.length > 0) {
-      renderEmployeeList(SETTINGS_EMPLOYEES_DATA);
-    }
-  } else if (tab === "banner") {
+  if (validTab === "banner") {
     loadBannersForSettings();
+  } else if (validTab === "gps") {
+    loadGpsInventoryForSettings();
   }
 }
 
@@ -14367,7 +14514,7 @@ function renderGpsSettingsList(list) {
             <span class="text-[9px] font-bold px-1.5 py-0.2 rounded border ${badgeCls} uppercase">${g.status_device || 'TERSEDIA'}</span>
           </div>
           <div class="text-[10px] text-slate-500 mt-0.5">
-            Posisi: <strong class="text-slate-700">${g.posisi_stock || 'Kantor Pusat'}</strong>
+            Posisi: <strong class="text-slate-700">${escapeHtml(normalizeStockWorkLocationName(g.posisi_stock) || 'Head Office')}</strong>
           </div>
         </div>
         <button type="button" onclick="openTransferGpsModal('${g.imei}')" class="px-2.5 py-1.5 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 rounded-xl font-bold text-xs shrink-0 flex items-center space-x-1 border border-cyan-200 transition">
@@ -14386,13 +14533,14 @@ function openTransferGpsModal(imei) {
   if (!g) return;
 
   SETTINGS_SELECTED_TRANSFER_IMEI = imei;
+  const currentPosNorm = normalizeStockWorkLocationName(g.posisi_stock) || "Head Office";
   document.getElementById("modal-transfer-imei-display").innerText = g.imei;
-  document.getElementById("modal-transfer-pos-current").innerText = g.posisi_stock || "Kantor Pusat";
+  document.getElementById("modal-transfer-pos-current").innerText = currentPosNorm;
 
   const selectLoc = document.getElementById("modal-transfer-select-location");
   if (selectLoc) {
     selectLoc.innerHTML = OFFICE_LOCATIONS.map(o => {
-      const isSelected = (g.posisi_stock || "").toLowerCase() === (o.name || "").toLowerCase();
+      const isSelected = currentPosNorm.toLowerCase() === (o.name || "").toLowerCase();
       return `<option value="${o.name}" ${isSelected ? 'selected' : ''}>${o.name}</option>`;
     }).join("");
   }
@@ -22416,7 +22564,7 @@ const ORG_APPS_CONFIG = {
       { key: "cover_area_management", label: "Manajemen Cover Area (Kelola Wilayah & PIC)" },
       { key: "sop_management", label: "SOP Management (Upload & Kelola SOP)" },
       { key: "organization_setting", label: "Organization Setting (Struktur, Lokasi, SSO)" },
-      { key: "settings", label: "Pengaturan Sistem (Akun, Geofence, Area, GPS)" }
+      { key: "settings", label: "In-App Management (Banner Informasi & Stok GPS)" }
     ]
   },
   digicore: {
@@ -24425,13 +24573,16 @@ function switchPersonaliaTab(tab) {
   const isChart = tab === "chart";
   const isDetail = tab === "detail";
   const isHistory = tab === "history";
+  const isAttendance = tab === "attendance";
 
   const btnChart = document.getElementById("tab-btn-personalia-chart");
   const btnDetail = document.getElementById("tab-btn-personalia-detail");
   const btnHistory = document.getElementById("tab-btn-personalia-history");
+  const btnAttendance = document.getElementById("tab-btn-personalia-attendance");
   const tabChart = document.getElementById("personalia-tab-chart");
   const tabDetail = document.getElementById("personalia-tab-detail");
   const tabHistory = document.getElementById("personalia-tab-history");
+  const tabAttendance = document.getElementById("personalia-tab-attendance");
 
   const activeCls = "flex-1 min-w-fit py-2.5 px-3 rounded-xl transition text-center whitespace-nowrap bg-white text-slate-900 shadow-sm flex items-center justify-center space-x-2 shrink-0 font-bold";
   const inactiveCls = "flex-1 min-w-fit py-2.5 px-3 rounded-xl transition text-center whitespace-nowrap text-slate-600 hover:text-slate-900 flex items-center justify-center space-x-2 shrink-0 font-bold";
@@ -24439,16 +24590,20 @@ function switchPersonaliaTab(tab) {
   if (btnChart) btnChart.className = isChart ? activeCls : inactiveCls;
   if (btnDetail) btnDetail.className = isDetail ? activeCls : inactiveCls;
   if (btnHistory) btnHistory.className = isHistory ? activeCls : inactiveCls;
+  if (btnAttendance) btnAttendance.className = isAttendance ? activeCls : inactiveCls;
 
   if (tabChart) { if (isChart) tabChart.classList.remove("hidden"); else tabChart.classList.add("hidden"); }
   if (tabDetail) { if (isDetail) tabDetail.classList.remove("hidden"); else tabDetail.classList.add("hidden"); }
   if (tabHistory) { if (isHistory) tabHistory.classList.remove("hidden"); else tabHistory.classList.add("hidden"); }
+  if (tabAttendance) { if (isAttendance) tabAttendance.classList.remove("hidden"); else tabAttendance.classList.add("hidden"); }
 
   if (isChart) {
     populateOrgFilterUnits();
     renderVisualOrgChartTree();
   } else if (isHistory) {
     loadPersonaliaTransactionHistory();
+  } else if (isAttendance) {
+    initPersonaliaAttendanceTab();
   }
 }
 let PERSONALIA_HISTORY_DATA = [];
@@ -24580,24 +24735,88 @@ async function loadPersonaliaEmployees() {
   if (supabaseClient) {
     try {
       // Load eksklusif dari master hr_employees (Core HR Physical Table)
-      const { data: empData, error: empErr } = await supabaseClient
-        .from("hr_employees")
-        .select(`
-          *,
-          hr_organization_units (nama_unit),
-          hr_job_positions (nama_jabatan)
-        `)
-        .order("nip");
+      const [empRes, exitTxRes] = await Promise.all([
+        supabaseClient
+          .from("hr_employees")
+          .select(`
+            *,
+            hr_organization_units (id_unit, nama_unit, tipe_unit, parent_unit_id),
+            hr_job_positions (nama_jabatan)
+          `)
+          .order("nip"),
+        supabaseClient
+          .from("hr_employee_transactions")
+          .select("employee_id, nip, transaction_types, effective_date")
+          .eq("status", "APPROVED")
+          .eq("is_applied", true)
+      ]);
+
+      const empData = empRes?.data;
+      const empErr = empRes?.error;
+      const exitTxMap = new Map();
+      (exitTxRes?.data || []).forEach(tx => {
+        const types = Array.isArray(tx.transaction_types) ? tx.transaction_types : (tx.transaction_types ? [tx.transaction_types] : []);
+        const isResign = types.some(t => String(t).toLowerCase().includes("resign"));
+        const isPhk = types.some(t => String(t).toLowerCase().includes("phk"));
+        const isPensiun = types.some(t => String(t).toLowerCase().includes("pensiun"));
+        if (isResign || isPhk || isPensiun) {
+          const exitStatus = isResign ? "RESIGN" : (isPhk ? "PHK" : "PENSIUN");
+          const info = { exitStatus, effective_date: tx.effective_date };
+          if (tx.employee_id) exitTxMap.set(String(tx.employee_id), info);
+          if (tx.nip) exitTxMap.set(String(tx.nip), info);
+        }
+      });
 
       if (!empErr && empData && empData.length > 0) {
         PERSONALIA_EMPLOYEES_DATA = empData.map(e => {
           const isCalon = e.status_kerja === "CALON" || (String(e.nip || "").startsWith("CAND-") && (!e.status_kerja || e.status_kerja === "CALON"));
+          const exitInfo = exitTxMap.get(String(e.id)) || exitTxMap.get(String(e.nip));
+          const curStatusKerja = String(e.status_kerja || "").toUpperCase();
+          const hasExitStatus = ["RESIGN", "PHK", "PENSIUN"].includes(curStatusKerja);
+
+          let finalStatusKerja = e.status_kerja;
+          let finalDeletedAt = e.deleted_at;
+
+          if (!isCalon && exitInfo) {
+            if (!hasExitStatus) finalStatusKerja = exitInfo.exitStatus;
+            if (!finalDeletedAt) {
+              finalDeletedAt = exitInfo.effective_date ? `${exitInfo.effective_date}T00:00:00Z` : new Date().toISOString();
+            }
+            // Sinkronkan ke database jika di hr_employees masih belum terupdate
+            if (!hasExitStatus || !e.deleted_at) {
+              supabaseClient
+                .from("hr_employees")
+                .update({ status_kerja: finalStatusKerja, deleted_at: finalDeletedAt })
+                .eq("id", e.id)
+                .then(({ error: syncErr }) => {
+                  if (syncErr) console.warn("[Personalia Exit Sync] Gagal:", syncErr);
+                });
+            }
+          } else if (!isCalon && finalDeletedAt && !hasExitStatus) {
+            // Data migrasi yang sudah nonaktif (deleted_at terisi) tanpa transaksi resign
+            finalStatusKerja = "RESIGN";
+            supabaseClient
+              .from("hr_employees")
+              .update({ status_kerja: "RESIGN" })
+              .eq("id", e.id)
+              .then(({ error: syncErr }) => {
+                if (syncErr) console.warn("[Personalia Migrated Resign Sync] Gagal:", syncErr);
+              });
+          }
+
+          const isInactive = Boolean(finalDeletedAt) || ["RESIGN", "PHK", "PENSIUN", "NONAKTIF"].includes(String(finalStatusKerja || "").toUpperCase());
+
           return {
             ...e,
+            status_kerja: finalStatusKerja,
+            deleted_at: finalDeletedAt,
             nama_lengkap: e.name || e.nama_lengkap || e.nip,
+            unit_id: e.location_id || e.hr_organization_units?.id_unit || "",
+            tipe_unit: e.hr_organization_units?.tipe_unit || "",
+            parent_unit_id: e.hr_organization_units?.parent_unit_id || "",
             cabang: e.hr_organization_units?.nama_unit || e.cabang || (isCalon ? "N/A" : "N/A"),
             jabatan: e.hr_job_positions?.nama_jabatan || e.jabatan || (isCalon ? "Calon Karyawan" : "N/A"),
-            status_aktif: isCalon ? "CALON" : (!e.deleted_at ? "AKTIF" : "NONAKTIF")
+            status_aktif: isCalon ? "CALON" : (!isInactive ? "AKTIF" : "NONAKTIF")
           };
         });
         populatePersonaliaFilters(PERSONALIA_EMPLOYEES_DATA);
@@ -24713,9 +24932,12 @@ function renderPersonaliaEmployees(list) {
     const rName = roleObj?.name || rId;
     const isAktif = emp.status_aktif === "AKTIF" || emp.status_aktif === true;
     const statusKerja = emp.status_kerja || (isCalon ? "CALON" : "PKWTT");
+    const isExitStatus = ["RESIGN", "PHK", "PENSIUN"].includes(String(statusKerja).toUpperCase());
     const skColor = isCalon
       ? "bg-amber-100 text-amber-800 border-amber-300"
-      : (statusKerja === "PKWTT" ? "bg-indigo-50 text-indigo-700 border-indigo-200" : "bg-amber-50 text-amber-700 border-amber-200");
+      : (isExitStatus
+        ? "bg-rose-100 text-rose-700 border-rose-300"
+        : (statusKerja === "PKWTT" ? "bg-indigo-50 text-indigo-700 border-indigo-200" : "bg-amber-50 text-amber-700 border-amber-200"));
 
     const avatarHtml = (emp.foto_profile_url || emp.foto)
       ? `<img src="${emp.foto_profile_url || emp.foto}" class="w-full h-full object-cover" />`
@@ -28137,8 +28359,12 @@ async function applyApprovedTransactionToEmployee(tx, isFromEOD = false) {
     }
 
     // J/K/L. Pengakhiran Hubungan Kerja (Resign, PHK, Pensiun)
-    if (types.some(t => ["Resign", "PHK", "Pensiun"].includes(t)) || tx.is_resignation || tx.is_phk || tx.is_pension) {
+    const isResignTx = types.some(t => t.toLowerCase().includes("resign")) || tx.is_resignation;
+    const isPhkTx = types.some(t => t.toLowerCase().includes("phk")) || tx.is_phk;
+    const isPensiunTx = types.some(t => t.toLowerCase().includes("pensiun")) || tx.is_pension;
+    if (isResignTx || isPhkTx || isPensiunTx) {
       updatePayload.deleted_at = tx.effective_date ? `${tx.effective_date}T00:00:00Z` : now;
+      updatePayload.status_kerja = isResignTx ? "RESIGN" : (isPhkTx ? "PHK" : "PENSIUN");
     }
 
     // M. Pembaruan Data Pribadi (Personal Data Updates)
@@ -30425,3 +30651,680 @@ async function handleAssignPicSubmit(e) {
 
 
 
+
+// =========================================================================
+// PERSONALIA TAB 4: REKAP ABSENSI KARYAWAN (MULTI-FILTER ENGINE)
+// =========================================================================
+const PERSONALIA_ATT_STATUS_OPTIONS = [
+  { value: "TEPAT_WAKTU", label: "Tepat Waktu", badgeCls: "bg-emerald-100 text-emerald-700" },
+  { value: "TERLAMBAT", label: "Terlambat", badgeCls: "bg-rose-100 text-rose-700" },
+  { value: "WFH", label: "WFH / Dinas", badgeCls: "bg-sky-100 text-sky-700" },
+  { value: "CUTI", label: "Cuti", badgeCls: "bg-violet-100 text-violet-700" },
+  { value: "SAKIT", label: "Sakit", badgeCls: "bg-amber-100 text-amber-700" },
+  { value: "BELUM_ABSEN", label: "Belum Absen / Alpha", badgeCls: "bg-slate-200 text-slate-700" }
+];
+
+const PERSONALIA_ATT_STATE = {
+  selectedHo: new Set(),
+  selectedArea: new Set(),
+  selectedCabang: new Set(),
+  selectedEmployee: new Set(),
+  selectedStatus: new Set(),
+  viewMode: "summary",
+  absensiLogs: [],
+  izinLogs: [],
+  dailyRows: [],
+  summaryRows: [],
+  searchQueries: { ho: "", area: "", cabang: "", employee: "", status: "" },
+  listenerAttached: false
+};
+
+function formatLocalIsoDate(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const d = String(dateObj.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getPersonaliaAttUnitCollections() {
+  const unitMap = new Map();
+  (ORG_UNITS_DATA || []).forEach(u => {
+    if (u && u.id_unit) {
+      unitMap.set(String(u.id_unit).toUpperCase(), {
+        id_unit: String(u.id_unit),
+        nama_unit: u.nama_unit || u.id_unit,
+        tipe_unit: String(u.tipe_unit || "").toUpperCase(),
+        parent_unit_id: u.parent_unit_id ? String(u.parent_unit_id) : ""
+      });
+    }
+  });
+
+  (PERSONALIA_EMPLOYEES_DATA || []).forEach(e => {
+    const u = e.hr_organization_units;
+    const uid = e.unit_id || u?.id_unit;
+    if (uid && !unitMap.has(String(uid).toUpperCase())) {
+      unitMap.set(String(uid).toUpperCase(), {
+        id_unit: String(uid),
+        nama_unit: u?.nama_unit || e.cabang || String(uid),
+        tipe_unit: String(u?.tipe_unit || e.tipe_unit || "").toUpperCase(),
+        parent_unit_id: String(u?.parent_unit_id || e.parent_unit_id || "")
+      });
+    }
+  });
+
+  const allUnits = Array.from(unitMap.values());
+  const sortByName = (a, b) => a.nama_unit.localeCompare(b.nama_unit, "id");
+
+  return {
+    unitMap,
+    ho: allUnits.filter(u => u.tipe_unit === "HO").sort(sortByName),
+    area: allUnits.filter(u => u.tipe_unit === "AREA").sort(sortByName),
+    cabang: allUnits.filter(u => u.tipe_unit === "CABANG" || (!["HO", "AREA"].includes(u.tipe_unit) && u.id_unit)).sort(sortByName)
+  };
+}
+
+function getPersonaliaAttSelectedSet(type) {
+  if (type === "ho") return PERSONALIA_ATT_STATE.selectedHo;
+  if (type === "area") return PERSONALIA_ATT_STATE.selectedArea;
+  if (type === "cabang") return PERSONALIA_ATT_STATE.selectedCabang;
+  if (type === "employee") return PERSONALIA_ATT_STATE.selectedEmployee;
+  return PERSONALIA_ATT_STATE.selectedStatus;
+}
+
+function getPersonaliaAttBaseEmployees() {
+  return (PERSONALIA_EMPLOYEES_DATA || []).filter(e => {
+    if (e.status_aktif === "CALON") return false;
+    return Boolean(e.nip);
+  });
+}
+
+function doesEmployeeMatchUnitFilters(emp, unitMap) {
+  const { selectedHo, selectedArea, selectedCabang } = PERSONALIA_ATT_STATE;
+  if (selectedHo.size === 0 && selectedArea.size === 0 && selectedCabang.size === 0) {
+    return true;
+  }
+
+  const empUnitId = String(emp.unit_id || emp.location_id || emp.hr_organization_units?.id_unit || "").toUpperCase();
+  const unitInfo = unitMap.get(empUnitId);
+  const parentId = String(emp.parent_unit_id || emp.hr_organization_units?.parent_unit_id || unitInfo?.parent_unit_id || "").toUpperCase();
+
+  if (selectedHo.size > 0 && selectedHo.has(empUnitId)) return true;
+  if (selectedArea.size > 0 && (selectedArea.has(empUnitId) || (parentId && selectedArea.has(parentId)))) return true;
+  if (selectedCabang.size > 0 && selectedCabang.has(empUnitId)) return true;
+  return false;
+}
+
+function getPersonaliaAttMsOptions(type) {
+  const { unitMap, ho, area, cabang } = getPersonaliaAttUnitCollections();
+  if (type === "ho") {
+    return ho.map(u => ({ value: String(u.id_unit).toUpperCase(), label: u.nama_unit, sub: u.id_unit }));
+  }
+  if (type === "area") {
+    return area.map(u => ({ value: String(u.id_unit).toUpperCase(), label: u.nama_unit, sub: u.id_unit }));
+  }
+  if (type === "cabang") {
+    return cabang.map(u => ({ value: String(u.id_unit).toUpperCase(), label: u.nama_unit, sub: u.id_unit }));
+  }
+  if (type === "employee") {
+    return getPersonaliaAttBaseEmployees()
+      .filter(e => doesEmployeeMatchUnitFilters(e, unitMap) || PERSONALIA_ATT_STATE.selectedEmployee.has(String(e.nip)))
+      .sort((a, b) => String(a.nama_lengkap || "").localeCompare(String(b.nama_lengkap || ""), "id"))
+      .map(e => ({
+        value: String(e.nip),
+        label: e.nama_lengkap || e.nip,
+        sub: `${e.nip} • ${e.cabang || "-"}`
+      }));
+  }
+  return PERSONALIA_ATT_STATUS_OPTIONS.map(s => ({ value: s.value, label: s.label, sub: "" }));
+}
+
+function handlePersonaliaAttOutsideClick(e) {
+  if (!e.target.closest(".personalia-att-ms-wrapper")) {
+    ["ho", "area", "cabang", "employee", "status"].forEach(t => {
+      const dd = document.getElementById(`att-ms-dropdown-${t}`);
+      if (dd) dd.classList.add("hidden");
+    });
+  }
+}
+
+async function initPersonaliaAttendanceTab() {
+  if (!PERSONALIA_ATT_STATE.listenerAttached) {
+    document.addEventListener("click", handlePersonaliaAttOutsideClick);
+    PERSONALIA_ATT_STATE.listenerAttached = true;
+  }
+
+  const todayStr = formatLocalIsoDate(new Date());
+  const startEl = document.getElementById("personalia-att-start-date");
+  const endEl = document.getElementById("personalia-att-end-date");
+  if (startEl && !startEl.value) startEl.value = todayStr;
+  if (endEl && !endEl.value) endEl.value = todayStr;
+
+  if ((!ORG_UNITS_DATA || ORG_UNITS_DATA.length === 0) && typeof loadOrgUnits === "function") {
+    await loadOrgUnits();
+  }
+  if ((!PERSONALIA_EMPLOYEES_DATA || PERSONALIA_EMPLOYEES_DATA.length === 0) && typeof loadPersonaliaEmployees === "function") {
+    await loadPersonaliaEmployees();
+  }
+
+  ["ho", "area", "cabang", "employee", "status"].forEach(t => renderPersonaliaAttMsList(t));
+  updatePersonaliaAttMsLabels();
+  await loadPersonaliaAttendanceRecap();
+}
+
+function setPersonaliaAttDatePreset(preset) {
+  const now = new Date();
+  const endStr = formatLocalIsoDate(now);
+  let startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  if (preset === "week") {
+    startDate.setDate(startDate.getDate() - 6);
+  } else if (preset === "month") {
+    startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+  }
+
+  const startEl = document.getElementById("personalia-att-start-date");
+  const endEl = document.getElementById("personalia-att-end-date");
+  if (startEl) startEl.value = formatLocalIsoDate(startDate);
+  if (endEl) endEl.value = endStr;
+
+  loadPersonaliaAttendanceRecap();
+}
+
+function togglePersonaliaAttMultiSelect(type) {
+  ["ho", "area", "cabang", "employee", "status"].forEach(t => {
+    const dd = document.getElementById(`att-ms-dropdown-${t}`);
+    if (!dd) return;
+    if (t === type) {
+      const willOpen = dd.classList.contains("hidden");
+      dd.classList.toggle("hidden");
+      if (willOpen) renderPersonaliaAttMsList(t);
+    } else {
+      dd.classList.add("hidden");
+    }
+  });
+}
+
+function filterPersonaliaAttMsOptions(type, query) {
+  PERSONALIA_ATT_STATE.searchQueries[type] = String(query || "").trim().toLowerCase();
+  renderPersonaliaAttMsList(type);
+}
+
+function renderPersonaliaAttMsList(type) {
+  const container = document.getElementById(`att-ms-list-${type}`);
+  if (!container) return;
+
+  const q = PERSONALIA_ATT_STATE.searchQueries[type] || "";
+  const selectedSet = getPersonaliaAttSelectedSet(type);
+  const options = getPersonaliaAttMsOptions(type).filter(opt => {
+    if (!q) return true;
+    return opt.label.toLowerCase().includes(q) || opt.sub.toLowerCase().includes(q);
+  });
+
+  if (options.length === 0) {
+    container.innerHTML = `<div class="py-3 text-center text-[11px] text-slate-400">Tidak ada pilihan</div>`;
+    return;
+  }
+
+  container.innerHTML = options.map(opt => {
+    const checked = selectedSet.has(opt.value) ? "checked" : "";
+    const safeVal = opt.value.replace(/'/g, "\\'");
+    return `
+      <label class="flex items-start gap-2 px-1.5 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer select-none">
+        <input type="checkbox" ${checked}
+          onchange="onPersonaliaAttMsChange('${type}', '${safeVal}', this.checked)"
+          class="mt-0.5 rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
+        <div class="min-w-0 flex-1">
+          <div class="text-[11px] font-bold text-slate-800 leading-tight truncate">${opt.label}</div>
+          ${opt.sub ? `<div class="text-[10px] text-slate-400 truncate">${opt.sub}</div>` : ""}
+        </div>
+      </label>
+    `;
+  }).join("");
+}
+
+function onPersonaliaAttMsChange(type, value, checked) {
+  const selectedSet = getPersonaliaAttSelectedSet(type);
+  if (checked) selectedSet.add(value);
+  else selectedSet.delete(value);
+
+  if (type === "ho" || type === "area" || type === "cabang") {
+    renderPersonaliaAttMsList("employee");
+  }
+  updatePersonaliaAttMsLabels();
+  computeAndRenderPersonaliaAttendance();
+}
+
+function selectAllPersonaliaAttMs(type, selectAll) {
+  const selectedSet = getPersonaliaAttSelectedSet(type);
+  if (!selectAll) {
+    selectedSet.clear();
+  } else {
+    const q = PERSONALIA_ATT_STATE.searchQueries[type] || "";
+    getPersonaliaAttMsOptions(type).forEach(opt => {
+      if (!q || opt.label.toLowerCase().includes(q) || opt.sub.toLowerCase().includes(q)) {
+        selectedSet.add(opt.value);
+      }
+    });
+  }
+
+  renderPersonaliaAttMsList(type);
+  if (type === "ho" || type === "area" || type === "cabang") {
+    renderPersonaliaAttMsList("employee");
+  }
+  updatePersonaliaAttMsLabels();
+  computeAndRenderPersonaliaAttendance();
+}
+
+function updatePersonaliaAttMsLabels() {
+  const defaults = {
+    ho: "Semua HO",
+    area: "Semua Area",
+    cabang: "Semua Cabang",
+    employee: "Semua Karyawan",
+    status: "Semua Status"
+  };
+
+  Object.keys(defaults).forEach(type => {
+    const el = document.getElementById(`att-ms-label-${type}`);
+    if (!el) return;
+    const set = getPersonaliaAttSelectedSet(type);
+    if (set.size === 0) {
+      el.innerText = defaults[type];
+      el.classList.remove("text-teal-700", "font-bold");
+    } else if (set.size === 1) {
+      const onlyVal = Array.from(set)[0];
+      const found = getPersonaliaAttMsOptions(type).find(o => o.value === onlyVal);
+      el.innerText = found ? found.label : onlyVal;
+      el.classList.add("text-teal-700", "font-bold");
+    } else {
+      el.innerText = `${set.size} dipilih`;
+      el.classList.add("text-teal-700", "font-bold");
+    }
+  });
+}
+
+function resetPersonaliaAttendanceFilters() {
+  PERSONALIA_ATT_STATE.selectedHo.clear();
+  PERSONALIA_ATT_STATE.selectedArea.clear();
+  PERSONALIA_ATT_STATE.selectedCabang.clear();
+  PERSONALIA_ATT_STATE.selectedEmployee.clear();
+  PERSONALIA_ATT_STATE.selectedStatus.clear();
+  ["ho", "area", "cabang", "employee", "status"].forEach(t => {
+    PERSONALIA_ATT_STATE.searchQueries[t] = "";
+    renderPersonaliaAttMsList(t);
+  });
+  updatePersonaliaAttMsLabels();
+  computeAndRenderPersonaliaAttendance();
+}
+
+function togglePersonaliaAttStatusChip(statusKey) {
+  const set = PERSONALIA_ATT_STATE.selectedStatus;
+  if (set.has(statusKey)) set.delete(statusKey);
+  else set.add(statusKey);
+  renderPersonaliaAttMsList("status");
+  updatePersonaliaAttMsLabels();
+  computeAndRenderPersonaliaAttendance();
+}
+
+function switchPersonaliaAttView(mode) {
+  PERSONALIA_ATT_STATE.viewMode = mode;
+  const isSummary = mode === "summary";
+  const btnSum = document.getElementById("att-view-btn-summary");
+  const btnDay = document.getElementById("att-view-btn-daily");
+  const wrapSum = document.getElementById("personalia-att-summary-wrap");
+  const wrapDay = document.getElementById("personalia-att-daily-wrap");
+
+  const activeCls = "px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs transition";
+  const inactiveCls = "px-3 py-1.5 rounded-lg text-slate-500 hover:text-slate-800 transition";
+
+  if (btnSum) btnSum.className = isSummary ? activeCls : inactiveCls;
+  if (btnDay) btnDay.className = !isSummary ? activeCls : inactiveCls;
+  if (wrapSum) wrapSum.classList.toggle("hidden", !isSummary);
+  if (wrapDay) wrapDay.classList.toggle("hidden", isSummary);
+}
+
+function inspectEmployeeAttendanceDaily(nip) {
+  PERSONALIA_ATT_STATE.selectedEmployee.clear();
+  PERSONALIA_ATT_STATE.selectedEmployee.add(String(nip));
+  renderPersonaliaAttMsList("employee");
+  updatePersonaliaAttMsLabels();
+  switchPersonaliaAttView("daily");
+  computeAndRenderPersonaliaAttendance();
+}
+
+async function loadPersonaliaAttendanceRecap() {
+  const startEl = document.getElementById("personalia-att-start-date");
+  const endEl = document.getElementById("personalia-att-end-date");
+  const refreshIcon = document.getElementById("personalia-att-refresh-icon");
+  const todayStr = formatLocalIsoDate(new Date());
+
+  let startDateStr = startEl?.value || todayStr;
+  let endDateStr = endEl?.value || todayStr;
+  if (startDateStr > endDateStr) {
+    endDateStr = startDateStr;
+    if (endEl) endEl.value = endDateStr;
+  }
+
+  if (refreshIcon) refreshIcon.classList.add("fa-spin");
+
+  try {
+    if (!supabaseClient) {
+      PERSONALIA_ATT_STATE.absensiLogs = [];
+      PERSONALIA_ATT_STATE.izinLogs = [];
+      computeAndRenderPersonaliaAttendance();
+      return;
+    }
+
+    const [absenRes, izinRes] = await Promise.all([
+      supabaseClient
+        .from("hr_absensi_log")
+        .select("*")
+        .gte("timestamp", `${startDateStr}T00:00:00`)
+        .lte("timestamp", `${endDateStr}T23:59:59`)
+        .order("timestamp", { ascending: true }),
+      supabaseClient
+        .from("hr_izin_log")
+        .select("*")
+        .lte("tgl_mulai", endDateStr)
+        .gte("tgl_selesai", startDateStr)
+        .not("status_approval", "in", '("REJECTED","CANCELLED")')
+        .order("timestamp", { ascending: true })
+    ]);
+
+    PERSONALIA_ATT_STATE.absensiLogs = Array.isArray(absenRes?.data) ? absenRes.data : [];
+    PERSONALIA_ATT_STATE.izinLogs = Array.isArray(izinRes?.data) ? izinRes.data : [];
+    computeAndRenderPersonaliaAttendance();
+  } catch (err) {
+    console.error("[loadPersonaliaAttendanceRecap] Gagal:", err);
+    if (typeof showToast === "function") showToast("Gagal memuat data absensi karyawan", "error");
+  } finally {
+    if (refreshIcon) refreshIcon.classList.remove("fa-spin");
+  }
+}
+
+function computeAndRenderPersonaliaAttendance() {
+  const startEl = document.getElementById("personalia-att-start-date");
+  const endEl = document.getElementById("personalia-att-end-date");
+  const todayStr = formatLocalIsoDate(new Date());
+  const startDateStr = startEl?.value || todayStr;
+  const endDateStr = endEl?.value || todayStr;
+
+  const { unitMap } = getPersonaliaAttUnitCollections();
+  const baseEmployees = getPersonaliaAttBaseEmployees();
+
+  const filteredEmployees = baseEmployees.filter(emp => {
+    if (!doesEmployeeMatchUnitFilters(emp, unitMap)) return false;
+    if (PERSONALIA_ATT_STATE.selectedEmployee.size > 0 && !PERSONALIA_ATT_STATE.selectedEmployee.has(String(emp.nip))) {
+      return false;
+    }
+    return true;
+  });
+
+  // Build date list safely in local time
+  const dates = [];
+  const [sy, sm, sd] = startDateStr.split("-").map(Number);
+  const [ey, em, ed] = endDateStr.split("-").map(Number);
+  if (sy && sm && sd && ey && em && ed) {
+    let cur = new Date(sy, sm - 1, sd);
+    const stop = new Date(ey, em - 1, ed);
+    let guard = 0;
+    while (cur <= stop && guard < 366) {
+      dates.push(formatLocalIsoDate(cur));
+      cur.setDate(cur.getDate() + 1);
+      guard++;
+    }
+  }
+
+  const absensiList = PERSONALIA_ATT_STATE.absensiLogs || [];
+  const izinList = PERSONALIA_ATT_STATE.izinLogs || [];
+
+  // Index logs by nip for O(1) lookup
+  const absenByNip = new Map();
+  absensiList.forEach(ab => {
+    const k = String(ab.nip || "");
+    if (!absenByNip.has(k)) absenByNip.set(k, []);
+    absenByNip.get(k).push(ab);
+  });
+
+  const izinByNip = new Map();
+  izinList.forEach(iz => {
+    const k = String(iz.nip || "");
+    if (!izinByNip.has(k)) izinByNip.set(k, []);
+    izinByNip.get(k).push(iz);
+  });
+
+  let totTepat = 0, totTerlambat = 0, totWfh = 0, totCuti = 0, totSakit = 0, totBelum = 0;
+  const dailyRows = [];
+  const summaryRows = [];
+  const statusFilter = PERSONALIA_ATT_STATE.selectedStatus;
+
+  filteredEmployees.forEach(emp => {
+    const empNip = String(emp.nip);
+    const empAbsens = absenByNip.get(empNip) || [];
+    const empIzins = izinByNip.get(empNip) || [];
+
+    const empStat = {
+      nip: empNip,
+      nama: emp.nama_lengkap || empNip,
+      jabatan: emp.jabatan || "-",
+      cabang: emp.cabang || "-",
+      status_aktif: emp.status_aktif,
+      TEPAT_WAKTU: 0,
+      TERLAMBAT: 0,
+      WFH: 0,
+      CUTI: 0,
+      SAKIT: 0,
+      BELUM_ABSEN: 0
+    };
+
+    dates.forEach(dStr => {
+      const [dy, dm, dd] = dStr.split("-").map(Number);
+      const dObj = new Date(dy, dm - 1, dd);
+      const isWeekend = dObj.getDay() === 0 || dObj.getDay() === 6;
+      const isFuture = dStr > todayStr;
+
+      const izin = empIzins.find(iz => {
+        const s = iz.tgl_mulai ? iz.tgl_mulai.split("T")[0] : "";
+        const e = iz.tgl_selesai ? iz.tgl_selesai.split("T")[0] : s;
+        return dStr >= s && dStr <= e;
+      });
+
+      const absenMasuk = empAbsens.find(ab => {
+        const abDate = (ab.timestamp || ab.created_at || "").split("T")[0];
+        return abDate === dStr && String(ab.jenis_absen || "").toLowerCase().includes("datang");
+      });
+
+      const absenPulang = empAbsens.find(ab => {
+        const abDate = (ab.timestamp || ab.created_at || "").split("T")[0];
+        return abDate === dStr && String(ab.jenis_absen || "").toLowerCase().includes("pulang");
+      });
+
+      const jamMasuk = absenMasuk?.timestamp
+        ? new Date(absenMasuk.timestamp).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
+        : "-";
+      const jamPulang = absenPulang?.timestamp
+        ? new Date(absenPulang.timestamp).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
+        : "-";
+
+      let kategori = null;
+      let keterangan = "";
+
+      if (izin) {
+        const jenis = String(izin.jenis_izin || "").toLowerCase();
+        if (jenis.includes("cuti")) {
+          kategori = "CUTI";
+          keterangan = `Cuti (${izin.status_approval || "Disetujui"}): ${izin.catatan || "-"}`;
+        } else if (jenis.includes("sakit")) {
+          kategori = "SAKIT";
+          keterangan = `Sakit: ${izin.catatan || "-"}`;
+        } else if (jenis.includes("wfa") || jenis.includes("wfh") || jenis.includes("dinas")) {
+          kategori = "WFH";
+          keterangan = `${izin.jenis_izin}: ${izin.catatan || "-"}`;
+        }
+      }
+
+      if (!kategori && absenMasuk) {
+        const isTerlambat = String(absenMasuk.status_kehadiran || "").toUpperCase() === "TERLAMBAT"
+          || (absenMasuk.menit_terlambat && absenMasuk.menit_terlambat > 0);
+        if (isTerlambat) {
+          kategori = "TERLAMBAT";
+          keterangan = `Terlambat ${absenMasuk.menit_terlambat || 0} menit`;
+        } else {
+          kategori = "TEPAT_WAKTU";
+          keterangan = "Hadir tepat waktu";
+        }
+      } else if (!kategori && !isWeekend && !isFuture) {
+        kategori = "BELUM_ABSEN";
+        keterangan = "Belum absen / tidak ada perizinan";
+      }
+
+      if (kategori) {
+        empStat[kategori]++;
+        if (kategori === "TEPAT_WAKTU") totTepat++;
+        else if (kategori === "TERLAMBAT") totTerlambat++;
+        else if (kategori === "WFH") totWfh++;
+        else if (kategori === "CUTI") totCuti++;
+        else if (kategori === "SAKIT") totSakit++;
+        else if (kategori === "BELUM_ABSEN") totBelum++;
+
+        if (statusFilter.size === 0 || statusFilter.has(kategori)) {
+          dailyRows.push({
+            tanggal: dStr,
+            nip: empNip,
+            nama: empStat.nama,
+            jabatan: empStat.jabatan,
+            cabang: empStat.cabang,
+            kategori,
+            jamMasuk,
+            jamPulang,
+            keterangan
+          });
+        }
+      }
+    });
+
+    const matchesStatusFilter = statusFilter.size === 0 || Array.from(statusFilter).some(st => empStat[st] > 0);
+    if (matchesStatusFilter) {
+      summaryRows.push(empStat);
+    }
+  });
+
+  dailyRows.sort((a, b) => b.tanggal.localeCompare(a.tanggal) || a.nama.localeCompare(b.nama, "id"));
+
+  PERSONALIA_ATT_STATE.dailyRows = dailyRows;
+  PERSONALIA_ATT_STATE.summaryRows = summaryRows;
+
+  // Update scorecards
+  const setStat = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.innerText = val;
+  };
+  setStat("att-stat-tepat-waktu", totTepat);
+  setStat("att-stat-terlambat", totTerlambat);
+  setStat("att-stat-wfh", totWfh);
+  setStat("att-stat-cuti", totCuti);
+  setStat("att-stat-sakit", totSakit);
+  setStat("att-stat-belum-absen", totBelum);
+
+  const infoEl = document.getElementById("personalia-att-result-info");
+  if (infoEl) {
+    infoEl.innerText = `Menampilkan ${summaryRows.length} karyawan • ${dailyRows.length} catatan harian (${dates.length} hari)`;
+  }
+
+  renderPersonaliaAttTables(summaryRows, dailyRows);
+}
+
+function renderPersonaliaAttTables(summaryRows, dailyRows) {
+  const sumTbody = document.getElementById("personalia-att-summary-tbody");
+  const dayTbody = document.getElementById("personalia-att-daily-tbody");
+
+  if (sumTbody) {
+    if (summaryRows.length === 0) {
+      sumTbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-slate-400 text-xs">Tidak ada data karyawan yang sesuai filter.</td></tr>`;
+    } else {
+      sumTbody.innerHTML = summaryRows.map(r => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="p-3">
+            <div class="font-bold text-slate-800">${r.nama}</div>
+            <div class="text-[10px] text-slate-400">NIP: ${r.nip} • ${r.jabatan}</div>
+          </td>
+          <td class="p-3 font-semibold text-slate-600">${r.cabang}</td>
+          <td class="p-3 text-center font-extrabold ${r.TEPAT_WAKTU > 0 ? "text-emerald-700" : "text-slate-300"}">${r.TEPAT_WAKTU}</td>
+          <td class="p-3 text-center font-extrabold ${r.TERLAMBAT > 0 ? "text-rose-700" : "text-slate-300"}">${r.TERLAMBAT}</td>
+          <td class="p-3 text-center font-extrabold ${r.WFH > 0 ? "text-sky-700" : "text-slate-300"}">${r.WFH}</td>
+          <td class="p-3 text-center font-extrabold ${r.CUTI > 0 ? "text-violet-700" : "text-slate-300"}">${r.CUTI}</td>
+          <td class="p-3 text-center font-extrabold ${r.SAKIT > 0 ? "text-amber-700" : "text-slate-300"}">${r.SAKIT}</td>
+          <td class="p-3 text-center font-extrabold ${r.BELUM_ABSEN > 0 ? "text-slate-700" : "text-slate-300"}">${r.BELUM_ABSEN}</td>
+          <td class="p-3 text-right">
+            <button type="button" onclick="inspectEmployeeAttendanceDaily('${r.nip.replace(/'/g, "\\'")}')"
+              class="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 font-bold text-[10px] transition">
+              Detail
+            </button>
+          </td>
+        </tr>
+      `).join("");
+    }
+  }
+
+  if (dayTbody) {
+    if (dailyRows.length === 0) {
+      dayTbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400 text-xs">Tidak ada log kehadiran harian pada rentang & filter ini.</td></tr>`;
+    } else {
+      const optMap = new Map(PERSONALIA_ATT_STATUS_OPTIONS.map(o => [o.value, o]));
+      dayTbody.innerHTML = dailyRows.map(r => {
+        const st = optMap.get(r.kategori) || { label: r.kategori, badgeCls: "bg-slate-100 text-slate-700" };
+        const tglFmt = new Date(`${r.tanggal}T00:00:00`).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="p-3 font-bold text-slate-700 whitespace-nowrap">${tglFmt}</td>
+            <td class="p-3">
+              <div class="font-bold text-slate-800">${r.nama}</div>
+              <div class="text-[10px] text-slate-400">NIP: ${r.nip}</div>
+            </td>
+            <td class="p-3 font-semibold text-slate-600">${r.cabang}</td>
+            <td class="p-3 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${st.badgeCls}">${st.label}</span>
+            </td>
+            <td class="p-3 text-center font-bold text-slate-700">${r.jamMasuk}</td>
+            <td class="p-3 text-center font-bold text-slate-700">${r.jamPulang}</td>
+            <td class="p-3 text-slate-600">${r.keterangan}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+  }
+}
+
+function exportPersonaliaAttendanceCSV() {
+  const isSummary = PERSONALIA_ATT_STATE.viewMode === "summary";
+  const rows = isSummary ? PERSONALIA_ATT_STATE.summaryRows : PERSONALIA_ATT_STATE.dailyRows;
+  if (!rows || rows.length === 0) {
+    if (typeof showToast === "function") showToast("Tidak ada data untuk diexport", "warning");
+    return;
+  }
+
+  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  let csvLines = [];
+
+  if (isSummary) {
+    csvLines.push(["NIP", "Nama", "Jabatan", "Unit/Cabang", "Tepat Waktu", "Terlambat", "WFH/Dinas", "Cuti", "Sakit", "Belum Absen"].map(esc).join(","));
+    rows.forEach(r => {
+      csvLines.push([r.nip, r.nama, r.jabatan, r.cabang, r.TEPAT_WAKTU, r.TERLAMBAT, r.WFH, r.CUTI, r.SAKIT, r.BELUM_ABSEN].map(esc).join(","));
+    });
+  } else {
+    csvLines.push(["Tanggal", "NIP", "Nama", "Unit/Cabang", "Status", "Jam Masuk", "Jam Pulang", "Keterangan"].map(esc).join(","));
+    rows.forEach(r => {
+      csvLines.push([r.tanggal, r.nip, r.nama, r.cabang, r.kategori, r.jamMasuk, r.jamPulang, r.keterangan].map(esc).join(","));
+    });
+  }
+
+  const blob = new Blob(["\uFEFF" + csvLines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `rekap-absensi-${isSummary ? "ringkasan" : "harian"}-${formatLocalIsoDate(new Date())}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

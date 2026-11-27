@@ -282,7 +282,7 @@ function runPeriodicDailySync() {
  * Ganti VERCEL_APP_URL dengan domain produksi Vercel Digi-Action Anda.
  */
 function triggerMcEasySync30Min() {
-  const VERCEL_APP_URL = "https://digi-action.vercel.app"; // <-- Sesuaikan jika pakai custom domain
+  const VERCEL_APP_URL = "https://active.digiasha.my.id"; // <-- Sesuaikan jika pakai custom domain
   const url = `${VERCEL_APP_URL.replace(/\/+$/, "")}/api/sync-mceasy`;
   try {
     const res = UrlFetchApp.fetch(url, {

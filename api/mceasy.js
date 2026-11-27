@@ -35,14 +35,17 @@ async function fetchMcEasyJson(path) {
 }
 
 /**
- * Evaluasi status Online/Offline berdasarkan Notification Alert McEasy (alertCode: 118)
- * serta cek indikasi Pelepasan GPS (alertCode: 1) dalam 6 hari terakhir (batas API 168 jam).
+ * Evaluasi status Online/Offline sesuai Hierarchy V2:
+ * 1. Notification Alert McEasy (alertCode: 118) vs lastReceive
+ * 2. Umur komunikasi GSM terakhir (NOW - lastReceive >= 30 menit)
+ * Serta cek indikasi Pelepasan GPS (alertCode: 1).
  */
-async function checkVehicleAlerts(licensePlate, lastPacketIso) {
+async function checkVehicleAlerts(licensePlate, lastReceiveIso) {
   const now = new Date();
   const sixDaysAgo = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   const startDate = formatDateUTC(sixDaysAgo);
-  const endDate = formatDateUTC(now);
+  const endDate = formatDateUTC(tomorrow);
 
   let latestStatusAlert = null;
   let latestRemovalAlert = null;
@@ -69,7 +72,7 @@ async function checkVehicleAlerts(licensePlate, lastPacketIso) {
     }
   }
 
-  // 1. Cek status offline dari alertCode 118 terbaru
+  // Hirarki 1: Cek status offline dari alertCode 118 terbaru vs lastReceive
   if (latestStatusAlert) {
     const typeText = String(latestStatusAlert.alertType || "").toLowerCase();
     const actualText = String(latestStatusAlert.actual || "").toLowerCase();
@@ -83,27 +86,34 @@ async function checkVehicleAlerts(licensePlate, lastPacketIso) {
       actualText.includes("off");
 
     if (isOfflineEvent && !isBackOnline) {
-      isOffline = true;
-      offlineReason = `Notifikasi McEasy: ${latestStatusAlert.alertType}`;
+      const hasNewerReceive =
+        lastReceiveIso &&
+        latestStatusAlert.date &&
+        new Date(lastReceiveIso).getTime() > new Date(latestStatusAlert.date).getTime();
+      if (!hasNewerReceive) {
+        isOffline = true;
+        offlineReason = `Notifikasi McEasy: ${latestStatusAlert.alertType}`;
+      }
     }
   }
 
-  // 2. Backup rule (selalu dievaluasi): karena interval update GPS 10 menit saat berhenti,
-  // jika lastPacket >= 3 jam yang lalu (atau kosong), maka dipastikan OFFLINE.
+  // Hirarki 2: Cek umur komunikasi GSM terakhir (batas 30 menit)
   if (!isOffline) {
-    if (lastPacketIso) {
-      const diffHours = (now.getTime() - new Date(lastPacketIso).getTime()) / (1000 * 60 * 60);
-      if (diffHours >= 3) {
+    if (lastReceiveIso) {
+      const diffMins = (now.getTime() - new Date(lastReceiveIso).getTime()) / (1000 * 60);
+      if (diffMins >= 30) {
         isOffline = true;
         const durationLabel =
-          diffHours >= 24
-            ? `${Math.floor(diffHours / 24)} hari ${Math.floor(diffHours % 24)} jam`
-            : `${diffHours.toFixed(1)} jam`;
-        offlineReason = `Tidak ada paket data selama ${durationLabel} (melebihi batas 3 jam)`;
+          diffMins >= 1440
+            ? `${Math.floor(diffMins / 1440)} hari ${Math.floor((diffMins % 1440) / 60)} jam`
+            : diffMins >= 60
+              ? `${Math.floor(diffMins / 60)} jam ${Math.round(diffMins % 60)} mnt`
+              : `${Math.round(diffMins)} menit`;
+        offlineReason = `Tidak ada komunikasi GSM selama ${durationLabel} (melebihi batas 30 menit)`;
       }
     } else {
       isOffline = true;
-      offlineReason = "Belum ada data paket GPS dari perangkat";
+      offlineReason = "Belum ada komunikasi sinyal GSM dari perangkat";
     }
   }
 
@@ -165,8 +175,14 @@ async function handleCheckImei(imeiRaw) {
     }
   }
 
-  const lastPacket = liveData.lastPacket || liveData.lastReceive || liveData.lastMotion || null;
-  const alertInfo = await checkVehicleAlerts(liveData.licensePlate, lastPacket);
+  const lastPacket = liveData.lastPacket || liveData.lastMotion || null;
+  const lastReceive = liveData.lastReceive || liveData.lastPacket || null;
+  const alertInfo = await checkVehicleAlerts(liveData.licensePlate, lastReceive);
+  const latNum = typeof liveData.latitude === "number" ? liveData.latitude : parseFloat(liveData.latitude) || null;
+  const lngNum = typeof liveData.longitude === "number" ? liveData.longitude : parseFloat(liveData.longitude) || null;
+  const gmapsUrl = latNum !== null && lngNum !== null && (latNum !== 0 || lngNum !== 0)
+    ? `https://www.google.com/maps?q=${latNum},${lngNum}`
+    : null;
 
   return {
     status: 200,
@@ -178,16 +194,17 @@ async function handleCheckImei(imeiRaw) {
         imei: liveData.imei || targetImei,
         license_plate: liveData.licensePlate || "-",
         vehicle_groups: Array.isArray(liveData.vehicleGroups) ? liveData.vehicleGroups : [],
-        latitude: typeof liveData.latitude === "number" ? liveData.latitude : parseFloat(liveData.latitude) || null,
-        longitude: typeof liveData.longitude === "number" ? liveData.longitude : parseFloat(liveData.longitude) || null,
+        latitude: latNum,
+        longitude: lngNum,
+        gmaps_url: gmapsUrl,
         battery: liveData.battery !== null && liveData.battery !== undefined ? Number(liveData.battery) : null,
-        battery_alarm: Boolean(liveData.batteryAlarmSet),
+        gsm_alarm: Boolean(liveData.gsmAlarmSet),
         signal_strength: liveData.signalStrength !== null && liveData.signalStrength !== undefined ? Number(liveData.signalStrength) : null,
-        engine_on: Boolean(liveData.engineOn),
         motion_status: liveData.motionStatus || "-",
         speed: Number(liveData.speed || 0),
+        sum_distance: Number(liveData.sumDistance || 0),
         last_packet: lastPacket,
-        last_receive: liveData.lastReceive || null,
+        last_receive: lastReceive,
         is_offline: alertInfo.isOffline,
         offline_reason: alertInfo.offlineReason,
         latest_status_alert: alertInfo.latestStatusAlert

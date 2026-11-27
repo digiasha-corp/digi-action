@@ -4,89 +4,44 @@
     <div class="min-w-0">
       <span class="px-2 py-0.5 text-[9px] uppercase tracking-wider font-bold rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Super Admin</span>
       <h3 class="text-sm sm:text-base font-bold mt-1 leading-tight truncate">In-App Management</h3>
-      <p class="text-[11px] text-slate-300 truncate">Kelola Master Data, Akun & Parameter Sistem</p>
+      <p class="text-[11px] text-slate-300 truncate">Kelola Banner Informasi & Inventori Stok GPS</p>
     </div>
     <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-lg text-indigo-300 shrink-0">
       <i class="fa-solid fa-sliders"></i>
     </div>
   </div>
 
-  <!-- NAVIGASI TAB PENGATURAN -->
+  <!-- NAVIGASI TAB PENGATURAN (HANYA BANNER INFO & STOK GPS) -->
   <div class="flex space-x-1.5 p-1 bg-slate-200/80 rounded-2xl text-xs font-bold overflow-x-auto">
-    <button type="button" id="tab-btn-emp" onclick="switchSettingsTab('emp')" class="flex-1 py-2 px-3 rounded-xl transition text-center whitespace-nowrap bg-white text-slate-900 shadow-sm">
-      <i class="fa-solid fa-users mr-1 text-indigo-600"></i> Karyawan
-    </button>
-    <button type="button" id="tab-btn-banner" onclick="switchSettingsTab('banner')" class="flex-1 py-2 px-3 rounded-xl transition text-center whitespace-nowrap text-slate-600 hover:text-slate-900">
+    <button type="button" id="tab-btn-banner" onclick="switchSettingsTab('banner')" class="flex-1 py-2 px-3 rounded-xl transition text-center whitespace-nowrap bg-white text-slate-900 shadow-sm font-bold">
       <i class="fa-solid fa-bullhorn mr-1 text-teal-600"></i> Banner Info
     </button>
-    <button type="button" id="tab-btn-dealer" onclick="switchSettingsTab('dealer')" class="flex-1 py-2 px-3 rounded-xl transition text-center whitespace-nowrap text-slate-600 hover:text-slate-900">
-      <i class="fa-solid fa-store mr-1 text-amber-600"></i> Area Mitra
-    </button>
-    <button type="button" id="tab-btn-office" onclick="switchSettingsTab('office')" class="flex-1 py-2 px-3 rounded-xl transition text-center whitespace-nowrap text-slate-600 hover:text-slate-900">
-      <i class="fa-solid fa-location-dot mr-1 text-emerald-600"></i> Geofence
-    </button>
-    <button type="button" id="tab-btn-gps" onclick="switchSettingsTab('gps')" class="flex-1 py-2 px-3 rounded-xl transition text-center whitespace-nowrap text-slate-600 hover:text-slate-900">
+    <button type="button" id="tab-btn-gps" onclick="switchSettingsTab('gps')" class="flex-1 py-2 px-3 rounded-xl transition text-center whitespace-nowrap text-slate-600 hover:text-slate-900 font-bold">
       <i class="fa-solid fa-satellite-dish mr-1 text-cyan-600"></i> Stok GPS
     </button>
   </div>
 
-  <!-- ================= TAB 1: KARYAWAN & AKUN ================= -->
-  <div id="settings-tab-emp" class="space-y-3">
+  <!-- ================= TAB 1: BANNER BERITA & INFORMASI ================= -->
+  <div id="settings-tab-banner" class="space-y-3">
     <div class="flex items-center justify-between gap-2">
-      <div class="relative flex-1">
-        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-        <input type="text" id="emp-search-input" oninput="filterEmployeeList(this.value)" placeholder="Cari NIP, nama, atau cabang..." class="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:border-indigo-600 outline-none shadow-sm" />
+      <div>
+        <h4 class="text-xs font-bold text-slate-800">Kelola Banner Slide Show</h4>
+        <p class="text-[10px] text-slate-500">Banner pengumuman dan berita di halaman depan</p>
       </div>
-      <button type="button" onclick="openAddEmployeeModal()" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shrink-0 shadow flex items-center space-x-1.5 transition">
-        <i class="fa-solid fa-user-plus text-xs"></i>
-        <span>Tambah</span>
-      </button>
-    </div>
-
-    <div id="emp-list-container" class="space-y-2">
-      <div class="p-8 text-center text-xs text-slate-400">
-        <i class="fa-solid fa-circle-notch fa-spin text-base text-indigo-600 mb-1 block"></i> Memuat daftar karyawan...
-      </div>
-    </div>
-  </div>
-
-  <!-- ================= TAB 2: AREA COVER MITRA ================= -->
-  <div id="settings-tab-dealer" class="space-y-3 hidden">
-    <div class="flex items-center gap-2">
-      <div class="relative flex-1">
-        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-        <input type="text" id="dealer-settings-search" oninput="filterDealerSettingsList(this.value)" placeholder="Cari nama mitra / cabang..." class="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:border-amber-600 outline-none shadow-sm" />
-      </div>
-      <select id="dealer-branch-filter" onchange="filterDealerSettingsList()" class="bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 outline-none shadow-sm shrink-0">
-        <option value="ALL">Semua Cabang</option>
-      </select>
-    </div>
-
-    <div id="dealer-settings-list-container" class="space-y-2 max-h-[65vh] overflow-y-auto pr-1">
-      <div class="p-8 text-center text-xs text-slate-400">
-        <i class="fa-solid fa-circle-notch fa-spin text-base text-amber-600 mb-1 block"></i> Memuat daftar mitra...
-      </div>
-    </div>
-  </div>
-
-  <!-- ================= TAB 3: LOKASI KANTOR GEOFENCE ================= -->
-  <div id="settings-tab-office" class="space-y-3 hidden">
-    <div class="flex items-center justify-between gap-2">
-      <h4 class="text-xs font-bold text-slate-700">Daftar Titik Geofence Presensi</h4>
-      <button type="button" onclick="openAddOfficeModal()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shrink-0 shadow flex items-center space-x-1.5 transition">
+      <button type="button" onclick="openAddBannerModal()" class="px-3 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shrink-0 shadow flex items-center space-x-1.5 transition">
         <i class="fa-solid fa-plus text-xs"></i>
-        <span>Tambah Kantor</span>
+        <span>Tambah Banner</span>
       </button>
     </div>
 
-    <div id="office-list-container" class="space-y-2">
+    <div id="banner-settings-list-container" class="space-y-2">
       <div class="p-8 text-center text-xs text-slate-400">
-        <i class="fa-solid fa-circle-notch fa-spin text-base text-emerald-600 mb-1 block"></i> Memuat lokasi kantor...
+        <i class="fa-solid fa-circle-notch fa-spin text-base text-teal-600 mb-1 block"></i> Memuat daftar banner...
       </div>
     </div>
   </div>
 
-  <!-- ================= TAB 4: INVENTORI STOK GPS ================= -->
+  <!-- ================= TAB 2: INVENTORI STOK GPS ================= -->
   <div id="settings-tab-gps" class="space-y-3 hidden">
     <!-- METRIK RINGKASAN GPS -->
     <div class="grid grid-cols-3 gap-2">
@@ -107,7 +62,7 @@
     <div class="flex items-center justify-between gap-2">
       <div class="relative flex-1">
         <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-        <input type="text" id="gps-settings-search" oninput="filterGpsSettingsList(this.value)" placeholder="Cari nomor IMEI / posisi..." class="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:border-cyan-600 outline-none shadow-sm" />
+        <input type="text" id="gps-settings-search" oninput="filterGpsSettingsList(this.value)" placeholder="Cari nomor IMEI / Work Location..." class="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:border-cyan-600 outline-none shadow-sm" />
       </div>
       <button type="button" onclick="openAddGpsModal()" class="px-3 py-2 bg-cyan-700 hover:bg-cyan-800 text-white rounded-xl text-xs font-bold shrink-0 shadow flex items-center space-x-1.5 transition">
         <i class="fa-solid fa-plus text-xs"></i>
@@ -121,268 +76,9 @@
       </div>
     </div>
   </div>
-
-
 </div>
 
-<!-- ================= MODAL EDIT / TAMBAH KARYAWAN ================= -->
-<div id="modal-employee-edit" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
-  <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-    <div class="p-4 bg-slate-900 text-white flex justify-between items-center">
-      <div>
-        <h4 id="modal-emp-title" class="font-bold text-sm">Edit Data Karyawan</h4>
-        <p class="text-[10px] text-slate-300">Pengaturan role, password & area cover</p>
-      </div>
-      <button onclick="closeEmployeeModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
-    </div>
-    <form id="form-employee-edit" onsubmit="handleSaveEmployee(event)" class="p-4 flex-1 overflow-y-auto space-y-3 text-xs">
-      <div>
-        <label class="block font-semibold text-slate-700 mb-1">NIP (Nomor Induk Pegawai):</label>
-        <input type="text" id="emp-input-nip" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-mono font-bold" />
-      </div>
-      <div>
-        <label class="block font-semibold text-slate-700 mb-1">Nama Lengkap:</label>
-        <input type="text" id="emp-input-nama" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-semibold" />
-      </div>
-      <div>
-        <label class="block font-semibold text-slate-700 mb-1">Email:</label>
-        <input type="email" id="emp-input-email" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5" />
-      </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <label class="block font-semibold text-slate-700 mb-1">Cabang:</label>
-          <input type="text" id="emp-input-cabang" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-semibold" />
-        </div>
-        <div>
-          <label class="block font-semibold text-slate-700 mb-1">Role & Hak Akses:</label>
-          <select id="emp-input-role" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold text-indigo-700">
-            <option value="R-04">Field PIC (R-04)</option>
-            <option value="R-03">FAC Officer (R-03)</option>
-            <option value="R-02">Branch Manager (R-02)</option>
-            <option value="R-01">Super Admin (R-01)</option>
-          </select>
-        </div>
-      </div>
-      <!-- ATASAN LANGSUNG SEARCHABLE DROPDOWN -->
-      <div class="relative" id="emp-atasan-search-wrapper">
-        <label class="block font-semibold text-slate-700 mb-1">Atasan Langsung (Approver):</label>
-        <input type="hidden" id="emp-input-atasan-nip" value="" />
-        <input type="hidden" id="emp-input-atasan-nama" value="" />
-        
-        <div class="relative">
-          <div class="relative flex items-center">
-            <i class="fa-solid fa-user-tie absolute left-3 text-slate-400 text-xs pointer-events-none"></i>
-            <input
-              type="text"
-              id="emp-atasan-search-input"
-              placeholder="Cari Atasan (NIP, Nama, atau Role)..."
-              autocomplete="off"
-              onfocus="openEmpAtasanSearchDropdown()"
-              oninput="filterEmpAtasanSearchOptions(this.value)"
-              class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-8 py-2.5 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:bg-white focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 transition outline-none"
-            />
-            <button
-              type="button"
-              id="emp-atasan-search-clear-btn"
-              onclick="clearEmpAtasanSelection()"
-              class="hidden absolute right-2 text-slate-400 hover:text-slate-600 text-xs p-1"
-            >
-              <i class="fa-solid fa-xmark"></i>
-            </button>
-            <i id="emp-atasan-search-chevron" class="fa-solid fa-chevron-down absolute right-3 text-slate-400 text-[10px] pointer-events-none"></i>
-          </div>
-
-          <div
-            id="emp-atasan-search-dropdown"
-            class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-48 overflow-y-auto z-50 divide-y divide-slate-100"
-          >
-            <!-- Dropdown items rendered via JS -->
-          </div>
-        </div>
-        <span class="text-[10px] text-slate-400 mt-0.5 block">PIC yang akan menerima notifikasi dan menyetujui izin/reimburse karyawan ini</span>
-      </div>
-      <div>
-        <label class="block font-semibold text-slate-700 mb-1">Area Cover Mitra (Pisahkan Koma jika banyak):</label>
-        <input type="text" id="emp-input-area" placeholder="Contoh: Tangerang 1, Tangerang 2, Jakarta Barat" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-semibold" />
-        <span class="text-[10px] text-slate-400 mt-0.5 block">Kosongkan atau ketik * untuk akses seluruh area</span>
-      </div>
-      <div class="pt-2 border-t border-slate-100">
-        <label class="block font-semibold text-slate-700 mb-1">Kata Sandi (Password):</label>
-        <div class="flex items-center space-x-2">
-          <input type="text" id="emp-input-password" placeholder="Biarkan kosong jika tidak diubah" class="flex-1 bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-mono" />
-          <button type="button" onclick="setEmpDefaultPass()" class="px-2.5 py-2.5 bg-slate-200 text-slate-700 rounded-xl font-bold text-[10px] shrink-0">Reset Default</button>
-        </div>
-      </div>
-      <div>
-        <label class="block font-semibold text-slate-700 mb-1">Status Akun:</label>
-        <select id="emp-input-status" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold">
-          <option value="AKTIF">AKTIF (Dapat Login)</option>
-          <option value="NONAKTIF">NONAKTIF (Diblokir)</option>
-        </select>
-      </div>
-      <div class="pt-3 border-t border-slate-200 flex space-x-2">
-        <button type="button" onclick="closeEmployeeModal()" class="w-1/3 py-2.5 bg-slate-200 text-slate-700 font-bold rounded-xl text-xs">Batal</button>
-        <button type="submit" id="btn-save-emp" class="w-2/3 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow">Simpan Karyawan</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- ================= MODAL EDIT AREA COVER MITRA ================= -->
-<div id="modal-dealer-area-edit" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
-  <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden p-4 space-y-3 text-xs">
-    <div class="flex justify-between items-center border-b border-slate-100 pb-2">
-      <h4 class="font-bold text-sm text-slate-800">Ubah Area Cover Mitra</h4>
-      <button onclick="closeDealerAreaModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
-    </div>
-    <div>
-      <span class="text-[10px] text-slate-400 uppercase font-bold block">Nama Mitra:</span>
-      <h5 id="modal-dealer-name-display" class="font-bold text-sm text-slate-900 mt-0.5">-</h5>
-      <p id="modal-dealer-branch-display" class="text-[11px] text-slate-500">-</p>
-    </div>
-    <div>
-      <label class="block font-semibold text-slate-700 mb-1">Kode / Nama Area Cover:</label>
-      <input type="text" id="modal-dealer-input-area" placeholder="Contoh: Tangerang 1, Banten 2" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold text-amber-900 text-xs" />
-    </div>
-    <div class="pt-2 flex space-x-2">
-      <button type="button" onclick="closeDealerAreaModal()" class="w-1/3 py-2.5 bg-slate-200 text-slate-700 font-bold rounded-xl text-xs">Batal</button>
-      <button type="button" onclick="saveDealerAreaCover()" class="w-2/3 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow">Perbarui Area</button>
-    </div>
-  </div>
-</div>
-
-<!-- ================= MODAL TAMBAH/EDIT LOKASI KANTOR ================= -->
-<div id="modal-office-edit" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
-  <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-    <div class="p-4 bg-emerald-700 text-white flex justify-between items-center">
-      <div>
-        <h4 id="modal-office-title" class="font-bold text-sm">Lokasi Geofence Kantor</h4>
-        <p class="text-[10px] text-emerald-100">Titik koordinat dan radius presensi</p>
-      </div>
-      <button onclick="closeOfficeModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
-    </div>
-    <form id="form-office-edit" onsubmit="handleSaveOffice(event)" class="p-4 flex-1 overflow-y-auto space-y-3 text-xs">
-      <div>
-        <label class="block font-semibold text-slate-700 mb-1">ID Lokasi Kantor:</label>
-        <input type="text" id="office-input-id" required placeholder="Contoh: LOC-MDN" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-mono font-bold" />
-      </div>
-      <div>
-        <label class="block font-semibold text-slate-700 mb-1">Nama Kantor / Cabang:</label>
-        <input type="text" id="office-input-name" required placeholder="Contoh: Kantor Cabang Medan" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-semibold" />
-      </div>
-      <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 space-y-2">
-        <div class="flex justify-between items-center">
-          <span class="font-bold text-[11px] text-emerald-900">Titik Koordinat GPS:</span>
-          <button type="button" onclick="captureCurrentGpsForOffice()" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold shadow flex items-center space-x-1">
-            <i class="fa-solid fa-crosshairs"></i>
-            <span>Gunakan GPS Saya</span>
-          </button>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Latitude:</label>
-            <input type="number" step="any" id="office-input-lat" required class="w-full bg-white border border-slate-300 rounded-xl p-2 font-mono text-xs font-bold" />
-          </div>
-          <div>
-            <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">Longitude:</label>
-            <input type="number" step="any" id="office-input-long" required class="w-full bg-white border border-slate-300 rounded-xl p-2 font-mono text-xs font-bold" />
-          </div>
-        </div>
-      </div>
-      <div>
-        <label class="block font-semibold text-slate-700 mb-1">Maksimal Radius (Meter):</label>
-        <input type="number" id="office-input-radius" required value="100" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold" />
-      </div>
-      <div>
-        <label class="block font-semibold text-slate-700 mb-1">Alamat Kantor Lengkap:</label>
-        <textarea id="office-input-address" rows="2" placeholder="Masukkan alamat detail kantor..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5"></textarea>
-      </div>
-      <div class="pt-3 border-t border-slate-200 flex space-x-2">
-        <button type="button" onclick="closeOfficeModal()" class="w-1/3 py-2.5 bg-slate-200 text-slate-700 font-bold rounded-xl text-xs">Batal</button>
-        <button type="submit" id="btn-save-office" class="w-2/3 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs shadow">Simpan Lokasi</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- ================= MODAL TAMBAH STOK GPS ================= -->
-<div id="modal-gps-add" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
-  <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden p-4 space-y-3 text-xs">
-    <div class="flex justify-between items-center border-b border-slate-100 pb-2">
-      <h4 class="font-bold text-sm text-slate-800">Tambah Inventori GPS Baru</h4>
-      <button onclick="closeAddGpsModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
-    </div>
-    <div>
-      <label class="block font-semibold text-slate-700 mb-1">Nomor IMEI GPS:</label>
-      <input type="text" id="gps-input-imei" required placeholder="Contoh: 864201041234567" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-mono font-bold text-xs" />
-    </div>
-    <div>
-      <label class="block font-semibold text-slate-700 mb-1">Posisi Stok Awal (Lokasi Kantor):</label>
-      <select id="gps-input-posisi" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-semibold">
-        <option value="Kantor Pusat">Kantor Pusat</option>
-        <option value="Kantor Makassar">Kantor Makassar</option>
-        <option value="Kantor Balikpapan">Kantor Balikpapan</option>
-      </select>
-    </div>
-    <div class="pt-2 flex space-x-2">
-      <button type="button" onclick="closeAddGpsModal()" class="w-1/3 py-2.5 bg-slate-200 text-slate-700 font-bold rounded-xl text-xs">Batal</button>
-      <button type="button" onclick="saveNewGpsDevice()" class="w-2/3 py-2.5 bg-cyan-700 hover:bg-cyan-800 text-white font-bold rounded-xl text-xs shadow">Simpan IMEI</button>
-    </div>
-  </div>
-</div>
-
-<!-- ================= MODAL PINDAH / TRANSFER LOKASI GPS ================= -->
-<div id="modal-gps-transfer" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
-  <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden p-4 space-y-3 text-xs">
-    <div class="flex justify-between items-center border-b border-slate-100 pb-2">
-      <h4 class="font-bold text-sm text-slate-800">Pindah / Atur Lokasi GPS</h4>
-      <button onclick="closeTransferGpsModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
-    </div>
-    <div>
-      <span class="text-[10px] text-slate-400 uppercase font-bold block">Nomor IMEI:</span>
-      <h5 id="modal-transfer-imei-display" class="font-bold font-mono text-sm text-slate-900 mt-0.5">-</h5>
-      <p id="modal-transfer-current-display" class="text-[11px] text-slate-500 mt-0.5">Posisi Saat Ini: <strong class="text-slate-800" id="modal-transfer-pos-current">-</strong></p>
-    </div>
-    <div>
-      <label class="block font-semibold text-slate-700 mb-1">Pindahkan ke Kantor / Work Location:</label>
-      <select id="modal-transfer-select-location" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold text-cyan-900">
-      </select>
-    </div>
-    <div>
-      <label class="block font-semibold text-slate-700 mb-1">Status Perangkat:</label>
-      <select id="modal-transfer-select-status" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-semibold">
-        <option value="TERSEDIA">TERSEDIA (Ready di Kantor)</option>
-        <option value="RUSAK">RUSAK / Butuh Servis</option>
-      </select>
-    </div>
-    <div class="pt-2 flex space-x-2">
-      <button type="button" onclick="closeTransferGpsModal()" class="w-1/3 py-2.5 bg-slate-200 text-slate-700 font-bold rounded-xl text-xs">Batal</button>
-      <button type="button" onclick="saveTransferGpsLocation()" class="w-2/3 py-2.5 bg-cyan-700 hover:bg-cyan-800 text-white font-bold rounded-xl text-xs shadow">Simpan Pemindahan</button>
-    </div>
-  </div>
-</div>
-
-<!-- ================= TAB: BANNER BERITA & INFORMASI ================= -->
-<div id="settings-tab-banner" class="space-y-3 hidden">
-  <div class="flex items-center justify-between gap-2">
-    <div>
-      <h4 class="text-xs font-bold text-slate-800">Kelola Banner Slide Show</h4>
-      <p class="text-[10px] text-slate-500">Banner pengumuman dan berita di halaman depan</p>
-    </div>
-    <button type="button" onclick="openAddBannerModal()" class="px-3 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shrink-0 shadow flex items-center space-x-1.5 transition">
-      <i class="fa-solid fa-plus text-xs"></i>
-      <span>Tambah Banner</span>
-    </button>
-  </div>
-
-  <div id="banner-settings-list-container" class="space-y-2">
-    <div class="p-8 text-center text-xs text-slate-400">
-      <i class="fa-solid fa-circle-notch fa-spin text-base text-teal-600 mb-1 block"></i> Memuat daftar banner...
-    </div>
-  </div>
-</div>
-
-<!-- MODAL EDIT / TAMBAH BANNER BERITA -->
+<!-- ================= MODAL EDIT / TAMBAH BANNER BERITA ================= -->
 <div id="modal-banner-edit" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
   <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
     <div class="p-3.5 bg-teal-800 text-white flex justify-between items-center shrink-0">
@@ -440,229 +136,59 @@
   </div>
 </div>
 
-<!-- ================= MODAL TAMBAH / EDIT INFO ROLE ================= -->
-<div id="modal-role-create-edit" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
-  <div class="bg-white w-full max-w-xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-    <div class="p-4 bg-purple-700 text-white flex justify-between items-center shrink-0">
-      <div>
-        <h4 id="modal-role-title" class="font-bold text-sm">Edit Role & Hak Akses</h4>
-        <p class="text-[10px] text-purple-100">Atur informasi role, kode, serta daftar menu yang dapat diakses</p>
-      </div>
-      <button type="button" onclick="closeRoleModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+<!-- ================= MODAL TAMBAH STOK GPS ================= -->
+<div id="modal-gps-add" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
+  <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden p-4 space-y-3 text-xs">
+    <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+      <h4 class="font-bold text-sm text-slate-800">Tambah Inventori GPS Baru</h4>
+      <button onclick="closeAddGpsModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
     </div>
-    <form id="form-role-create-edit" onsubmit="handleSaveRoleInfo(event)" class="p-4 flex-1 overflow-y-auto space-y-3.5 text-xs">
-      <!-- 1. IDENTITAS ROLE -->
-      <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
-        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Informasi & Identitas Role</span>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">Kode Role ID:</label>
-            <input type="text" id="role-input-id" required placeholder="Contoh: R-05" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 font-mono font-bold uppercase text-slate-900" />
-          </div>
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">Tema Warna Badge:</label>
-            <select id="role-input-color" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 font-semibold">
-              <option value="purple">Ungu (Purple)</option>
-              <option value="blue">Biru (Blue)</option>
-              <option value="cyan">Cyan / Toska</option>
-              <option value="emerald">Hijau (Emerald)</option>
-              <option value="amber">Kuning / Oranye (Amber)</option>
-              <option value="rose">Merah (Rose)</option>
-              <option value="indigo">Indigo / Gelap</option>
-            </select>
-          </div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">Nama Role / Jabatan:</label>
-            <input type="text" id="role-input-name" required placeholder="Contoh: Area Coordinator" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 font-bold text-slate-900" />
-          </div>
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">Pilihan Ikon Role:</label>
-            <select id="role-input-icon" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 font-semibold">
-              <option value="fa-crown">👑 Crown (Super Admin / Direksi)</option>
-              <option value="fa-user-tie">👔 User Tie (Manager / Supervisor)</option>
-              <option value="fa-user-gear">⚙️ User Gear (Operasional / Teknis)</option>
-              <option value="fa-satellite-dish">📡 Satellite Dish (FAC / GPS)</option>
-              <option value="fa-person-walking">🚶 Person Walking (Field PIC / Lapangan)</option>
-              <option value="fa-user-shield">🛡️ User Shield (Keamanan / Verifikator)</option>
-              <option value="fa-user-check">✅ User Check (Reviewer / Komite)</option>
-              <option value="fa-file-invoice">📑 File Invoice (Finance / Kasir)</option>
-              <option value="fa-building">🏢 Building (Cabang / Office)</option>
-              <option value="fa-laptop">💻 Laptop (Backoffice / Data Entry)</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label class="block font-semibold text-slate-700 mb-1">Deskripsi Singkat Wewenang:</label>
-          <textarea id="role-input-desc" rows="2" placeholder="Jelaskan ruang lingkup wewenang role ini..." class="w-full bg-white border border-slate-300 rounded-xl p-2.5"></textarea>
-        </div>
-      </div>
-
-      <!-- 2. HAK AKSES MENU & MODUL -->
-      <div class="space-y-2 pt-1">
-        <div class="flex items-center justify-between border-b border-slate-200 pb-1.5">
-          <span class="text-[11px] font-extrabold text-purple-900 uppercase tracking-wider flex items-center">
-            <i class="fa-solid fa-shield-halved text-purple-600 mr-1.5"></i>Hak Akses Menu & Modul
-          </span>
-          <div class="flex items-center space-x-2 text-[10px] font-bold">
-            <button type="button" onclick="selectAllRoleModalModules(true)" class="text-purple-700 hover:text-purple-900 hover:underline">Pilih Semua</button>
-            <span class="text-slate-300">|</span>
-            <button type="button" onclick="selectAllRoleModalModules(false)" class="text-slate-500 hover:text-slate-700 hover:underline">Hapus Semua</button>
-          </div>
-        </div>
-        <div id="role-modal-modules-container" class="space-y-3 pt-1">
-          <!-- Modul checklist per kategori di-render dinamis via JS -->
-        </div>
-      </div>
-
-      <!-- FOOTER SUBMIT -->
-      <div class="pt-3 border-t border-slate-200 flex space-x-2 sticky bottom-0 bg-white">
-        <button type="button" onclick="closeRoleModal()" class="w-1/3 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-xs transition">Batal</button>
-        <button type="submit" id="btn-save-role-info" class="w-2/3 py-2.5 bg-purple-600 hover:bg-purple-700 active:scale-95 text-white font-bold rounded-xl text-xs shadow transition flex items-center justify-center space-x-1.5">
-          <i class="fa-solid fa-floppy-disk text-xs"></i>
-          <span>Simpan Perubahan Role</span>
-        </button>
-      </div>
-    </form>
+    <div>
+      <label class="block font-semibold text-slate-700 mb-1">Nomor IMEI GPS:</label>
+      <input type="text" id="gps-input-imei" required placeholder="Contoh: 864201041234567" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-mono font-bold text-xs" />
+    </div>
+    <div>
+      <label class="block font-semibold text-slate-700 mb-1">Posisi Stok Awal (Work Location):</label>
+      <select id="gps-input-posisi" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-semibold">
+        <option value="Head Office">Head Office</option>
+        <option value="Gowa Office">Gowa Office</option>
+        <option value="Balikpapan Office">Balikpapan Office</option>
+      </select>
+    </div>
+    <div class="pt-2 flex space-x-2">
+      <button type="button" onclick="closeAddGpsModal()" class="w-1/3 py-2.5 bg-slate-200 text-slate-700 font-bold rounded-xl text-xs">Batal</button>
+      <button type="button" onclick="saveNewGpsDevice()" class="w-2/3 py-2.5 bg-cyan-700 hover:bg-cyan-800 text-white font-bold rounded-xl text-xs shadow">Simpan IMEI</button>
+    </div>
   </div>
 </div>
 
-<!-- ================= MODAL TAMBAH MENU KE BANYAK ROLE SEKALIGUS ================= -->
-<div id="modal-bulk-assign-role" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
-  <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-    <div class="p-4 bg-indigo-700 text-white flex justify-between items-center shrink-0">
-      <div class="flex items-center space-x-2.5">
-        <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-lg">
-          <i class="fa-solid fa-layer-group"></i>
-        </div>
-        <div>
-          <h4 class="font-bold text-sm">Tambah Menu ke Banyak Role Sekaligus</h4>
-          <p class="text-[10px] text-indigo-100">Pilih menu dan target role. Menu baru akan ditambahkan tanpa menghapus menu lama</p>
-        </div>
-      </div>
-      <button type="button" onclick="closeBulkAssignRoleModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+<!-- ================= MODAL PINDAH / TRANSFER LOKASI GPS ================= -->
+<div id="modal-gps-transfer" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
+  <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden p-4 space-y-3 text-xs">
+    <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+      <h4 class="font-bold text-sm text-slate-800">Pindah / Atur Lokasi GPS</h4>
+      <button onclick="closeTransferGpsModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
     </div>
-
-    <form id="form-bulk-assign-role" onsubmit="handleApplyBulkRoleAssign(event)" class="p-4 flex-1 overflow-y-auto space-y-4 text-xs">
-      <!-- 1. PILIH ROLE TARGET -->
-      <div class="p-3.5 bg-indigo-50/50 border border-indigo-200 rounded-2xl space-y-2.5">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-extrabold text-indigo-950 uppercase tracking-wider flex items-center">
-            <i class="fa-solid fa-users text-indigo-600 mr-1.5"></i>1. Pilih Target Role
-          </span>
-          <div class="flex items-center space-x-2 text-[10px] font-bold">
-            <button type="button" onclick="selectAllBulkRoles(true)" class="text-indigo-700 hover:text-indigo-900 hover:underline">Pilih Semua</button>
-            <span class="text-slate-300">|</span>
-            <button type="button" onclick="selectAllBulkRoles(false)" class="text-slate-500 hover:text-slate-700 hover:underline">Hapus Semua</button>
-          </div>
-        </div>
-        <p class="text-[10px] text-indigo-700">Pilih satu atau lebih role yang akan ditambahkan menu baru:</p>
-        <div id="bulk-roles-list-container" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <!-- Rendered dynamically via JS -->
-        </div>
-      </div>
-
-      <!-- 2. PILIH MENU / MODUL YANG INGIN DITAMBAHKAN -->
-      <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider flex items-center">
-            <i class="fa-solid fa-cubes text-purple-600 mr-1.5"></i>2. Pilih Menu / Modul yang Ditambahkan
-          </span>
-          <div class="flex items-center space-x-2 text-[10px] font-bold">
-            <button type="button" onclick="selectAllBulkModules(true)" class="text-purple-700 hover:text-purple-900 hover:underline">Pilih Semua</button>
-            <span class="text-slate-300">|</span>
-            <button type="button" onclick="selectAllBulkModules(false)" class="text-slate-500 hover:text-slate-700 hover:underline">Hapus Semua</button>
-          </div>
-        </div>
-        <p class="text-[10px] text-slate-500">Menu yang dicentang akan otomatis ditambahkan ke role yang dipilih (jika role belum memilikinya):</p>
-        <div id="bulk-modules-list-container" class="space-y-3">
-          <!-- Rendered dynamically via JS per category -->
-        </div>
-      </div>
-
-      <!-- FOOTER SUBMIT -->
-      <div class="pt-3 border-t border-slate-200 flex space-x-2 sticky bottom-0 bg-white">
-        <button type="button" onclick="closeBulkAssignRoleModal()" class="w-1/3 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-xs transition">Batal</button>
-        <button type="submit" id="btn-apply-bulk-assign" class="w-2/3 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold rounded-xl text-xs shadow transition flex items-center justify-center space-x-1.5">
-          <i class="fa-solid fa-plus-circle text-xs"></i>
-          <span>Terapkan Tambah Menu ke Role Terpilih</span>
-        </button>
-      </div>
-    </form>
+    <div>
+      <span class="text-[10px] text-slate-400 uppercase font-bold block">Nomor IMEI:</span>
+      <h5 id="modal-transfer-imei-display" class="font-bold font-mono text-sm text-slate-900 mt-0.5">-</h5>
+      <p id="modal-transfer-current-display" class="text-[11px] text-slate-500 mt-0.5">Posisi Saat Ini: <strong class="text-slate-800" id="modal-transfer-pos-current">-</strong></p>
+    </div>
+    <div>
+      <label class="block font-semibold text-slate-700 mb-1">Pindahkan ke Work Location:</label>
+      <select id="modal-transfer-select-location" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold text-cyan-900">
+      </select>
+    </div>
+    <div>
+      <label class="block font-semibold text-slate-700 mb-1">Status Perangkat:</label>
+      <select id="modal-transfer-select-status" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-semibold">
+        <option value="TERSEDIA">TERSEDIA (Ready di Kantor)</option>
+        <option value="RUSAK">RUSAK / Butuh Servis</option>
+      </select>
+    </div>
+    <div class="pt-2 flex space-x-2">
+      <button type="button" onclick="closeTransferGpsModal()" class="w-1/3 py-2.5 bg-slate-200 text-slate-700 font-bold rounded-xl text-xs">Batal</button>
+      <button type="button" onclick="saveTransferGpsLocation()" class="w-2/3 py-2.5 bg-cyan-700 hover:bg-cyan-800 text-white font-bold rounded-xl text-xs shadow">Simpan Pemindahan</button>
+    </div>
   </div>
 </div>
-
-<!-- ================= MODAL HAPUS MENU DARI BANYAK ROLE SEKALIGUS ================= -->
-<div id="modal-bulk-remove-role" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
-  <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-    <div class="p-4 bg-rose-700 text-white flex justify-between items-center shrink-0">
-      <div class="flex items-center space-x-2.5">
-        <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-lg">
-          <i class="fa-solid fa-circle-minus"></i>
-        </div>
-        <div>
-          <h4 class="font-bold text-sm">Hapus Menu dari Banyak Role Sekaligus</h4>
-          <p class="text-[10px] text-rose-100">Pilih menu yang ingin dicabut dan target role yang akan dikurangi hak aksesnya</p>
-        </div>
-      </div>
-      <button type="button" onclick="closeBulkRemoveRoleModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
-    </div>
-
-    <form id="form-bulk-remove-role" onsubmit="handleApplyBulkRoleRemove(event)" class="p-4 flex-1 overflow-y-auto space-y-4 text-xs">
-      <!-- 1. PILIH ROLE TARGET -->
-      <div class="p-3.5 bg-rose-50/50 border border-rose-200 rounded-2xl space-y-2.5">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-extrabold text-rose-950 uppercase tracking-wider flex items-center">
-            <i class="fa-solid fa-users text-rose-600 mr-1.5"></i>1. Pilih Target Role yang Akan Dikurangi
-          </span>
-          <div class="flex items-center space-x-2 text-[10px] font-bold">
-            <button type="button" onclick="selectAllBulkRemoveRoles(true)" class="text-rose-700 hover:text-rose-900 hover:underline">Pilih Semua</button>
-            <span class="text-slate-300">|</span>
-            <button type="button" onclick="selectAllBulkRemoveRoles(false)" class="text-slate-500 hover:text-slate-700 hover:underline">Hapus Semua</button>
-          </div>
-        </div>
-        <p class="text-[10px] text-rose-700">Pilih role yang hak akses menunya akan dicabut:</p>
-        <div id="bulk-remove-roles-list-container" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <!-- Rendered dynamically via JS -->
-        </div>
-      </div>
-
-      <!-- 2. PILIH MENU / MODUL YANG INGIN DIHAPUS -->
-      <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider flex items-center">
-            <i class="fa-solid fa-trash-can text-rose-600 mr-1.5"></i>2. Pilih Menu / Modul yang Ingin Dicabut / Dihapus
-          </span>
-          <div class="flex items-center space-x-2 text-[10px] font-bold">
-            <button type="button" onclick="selectAllBulkRemoveModules(true)" class="text-rose-700 hover:text-rose-900 hover:underline">Pilih Semua</button>
-            <span class="text-slate-300">|</span>
-            <button type="button" onclick="selectAllBulkRemoveModules(false)" class="text-slate-500 hover:text-slate-700 hover:underline">Hapus Semua</button>
-          </div>
-        </div>
-        <p class="text-[10px] text-slate-500">Menu yang dicentang akan otomatis dicabut dari role yang dipilih di atas:</p>
-        <div id="bulk-remove-modules-list-container" class="space-y-3">
-          <!-- Rendered dynamically via JS per category -->
-        </div>
-      </div>
-
-      <!-- WARNING NOTICE -->
-      <div class="p-3 bg-amber-50 border border-amber-200 rounded-2xl flex items-start space-x-2 text-[11px] text-amber-900">
-        <i class="fa-solid fa-triangle-exclamation text-amber-600 text-sm mt-0.5 shrink-0"></i>
-        <span><strong>Perhatian:</strong> Menu yang dipilih akan dihapus dari hak akses role terpilih. Khusus role Super Admin (R-01), modul Pengaturan Sistem akan tetap diproteksi agar akses admin tidak terkunci.</span>
-      </div>
-
-      <!-- FOOTER SUBMIT -->
-      <div class="pt-3 border-t border-slate-200 flex space-x-2 sticky bottom-0 bg-white">
-        <button type="button" onclick="closeBulkRemoveRoleModal()" class="w-1/3 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-xs transition">Batal</button>
-        <button type="submit" id="btn-apply-bulk-remove" class="w-2/3 py-2.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-bold rounded-xl text-xs shadow transition flex items-center justify-center space-x-1.5">
-          <i class="fa-solid fa-trash-can text-xs"></i>
-          <span>Terapkan Hapus Menu dari Role Terpilih</span>
-        </button>
-      </div>
-    </form>
-  </div>
-</div>
-
-
-
