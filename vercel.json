@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/m/:f/:name",
+      "destination": "/api/m?f=:f&name=:name"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }

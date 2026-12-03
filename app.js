@@ -861,10 +861,9 @@ async function uploadToSupabaseStorage(base64Data, folder, prefix = "IMG", optio
   }
 
   const ext = getExtensionFromMime(blob.type);
-  const safePrefix = String(prefix || "IMG").replace(/[^a-zA-Z0-9_-]/g, "");
-  const timestamp = new Date().toISOString().replace(/[^0-9]/g, '').substring(0, 14);
-  const random = Math.floor(Math.random() * 10000);
-  const filePath = `${folder}/${safePrefix}-${timestamp}-${random}.${ext}`;
+  const shortTs = Date.now().toString(36);
+  const shortRand = Math.random().toString(36).slice(2, 4).padEnd(2, "0");
+  const filePath = `${folder}/${shortTs}${shortRand}.${ext}`;
 
   let lastError = null;
   const startAll = Date.now();
@@ -930,6 +929,46 @@ async function uploadToSupabaseStorage(base64Data, folder, prefix = "IMG", optio
     throw new Error(`Gagal mengunggah ${label} setelah ${maxRetries}x percobaan (${lastError?.message || "gangguan jaringan"}). Silakan periksa sinyal dan coba kirim ulang.`);
   }
   return "";
+}
+
+function toShortMediaUrl(publicUrl) {
+  if (!publicUrl || typeof publicUrl !== "string") return "";
+  try {
+    const cleanUrl = publicUrl.trim();
+    const origin = (typeof window !== "undefined" && window.location && window.location.origin) ? window.location.origin : "";
+    const isProductionOrigin = Boolean(
+      origin &&
+      origin.startsWith("https://") &&
+      !origin.includes("localhost") &&
+      !origin.includes("127.0.0.1")
+    );
+    if (!isProductionOrigin) return cleanUrl;
+
+    const bucketMarker = `/storage/v1/object/public/${CONFIG.MEDIA_BUCKET || "digiasha-media"}/`;
+    const idx = cleanUrl.indexOf(bucketMarker);
+    if (idx === -1) return cleanUrl;
+
+    const relPath = cleanUrl.slice(idx + bucketMarker.length);
+    const slashIdx = relPath.indexOf("/");
+    if (slashIdx === -1) return cleanUrl;
+
+    const folder = relPath.slice(0, slashIdx).toLowerCase();
+    const fileName = relPath.slice(slashIdx + 1);
+    const shortFolderMap = {
+      visits: "v",
+      units: "u",
+      gps: "g",
+      onboarding: "o",
+      visits_md: "m",
+      absensi: "a"
+    };
+    const fCode = shortFolderMap[folder];
+    if (!fCode || !fileName) return cleanUrl;
+
+    return `${origin}/m/${fCode}/${fileName}`;
+  } catch (e) {
+    return publicUrl;
+  }
 }
 
 async function supabaseLogin(identifier, password) {
@@ -1414,6 +1453,7 @@ async function supabaseSubmitVisit(data) {
 
   // Upload Foto / Video Stock Unit (Multi-Upload) jika ada
   const uploadedStockMediaUrls = [];
+  const uploadedStockMediaItems = [];
   if (Array.isArray(data.stock_media_list) && data.stock_media_list.length > 0) {
     for (let mIdx = 0; mIdx < data.stock_media_list.length; mIdx++) {
       const mItem = data.stock_media_list[mIdx];
@@ -1432,7 +1472,13 @@ async function supabaseSubmitVisit(data) {
             label: `Media Stock #${mIdx + 1}`
           }
         );
-        if (mUrl) uploadedStockMediaUrls.push(mUrl);
+        if (mUrl) {
+          uploadedStockMediaUrls.push(mUrl);
+          uploadedStockMediaItems.push({
+            type: mItem.type === "video" ? "video" : "image",
+            url: mUrl
+          });
+        }
       }
     }
   }
@@ -1560,6 +1606,17 @@ async function supabaseSubmitVisit(data) {
     }
   });
 
+  const uploadedMediaSummary = {
+    showroomPhotoUrl,
+    onbDomisiliPhotoUrl,
+    stockMedia: uploadedStockMediaItems,
+    unitPhotos: preparedUnits.map(u => ({
+      no_fasilitas: u.no_fasilitas,
+      nopol: u.nopol,
+      url: u.foto_unit_url || ""
+    }))
+  };
+
   if (!rpcErr && rpcResult && rpcResult.success) {
     SystemLogger.log({
       traceId,
@@ -1578,7 +1635,7 @@ async function supabaseSubmitVisit(data) {
         total_duration_ms: Date.now() - startAll
       }
     });
-    return { success: true, visitId, traceId, atomic: true, result: rpcResult };
+    return { success: true, visitId, traceId, atomic: true, result: rpcResult, media: uploadedMediaSummary };
   }
 
   // Jika RPC gagal BUKAN karena fungsi belum dibuat, langsung gagalkan transaksi!
@@ -1916,7 +1973,7 @@ async function supabaseSubmitVisit(data) {
     meta: { atomic: false, units_count: preparedUnits.length }
   });
 
-  return { success: true, visitId, traceId, atomic: false };
+  return { success: true, visitId, traceId, atomic: false, media: uploadedMediaSummary };
 }
 
 async function supabaseSubmitGpsMaintenance(data) {
@@ -11020,53 +11077,8 @@ async function handleFormSubmit(e) {
     }
 
     const catatanVisit = document.getElementById("input-catatan-visit")?.value?.trim() || "-";
-
-    let waText = `*LAPORAN HASIL KUNJUNGAN MITRA*\n------------------------------------\n*Mitra:* ${dealerName}\n*Lokasi:* ${lokasi}\n*Bertemu Siapa:* ${bertemu}\n`;
-
-    if (validasiOnboardingPayload) {
-      if (validasiOnboardingPayload.visit_rumah) {
-        waText += `\n*VALIDASI ONBOARDING (LOKASI RUMAH):*\n• Status Kepemilikan Domisili: ${validasiOnboardingPayload.domisili_status}\n• Geotag Domisili: ${validasiOnboardingPayload.domisili_geo}\n• Foto Domisili: [Tersimpan]\n• Note Domisili: ${validasiOnboardingPayload.domisili_note}\n`;
-      }
-      if (validasiOnboardingPayload.visit_showroom) {
-        waText += `\n*VALIDASI ONBOARDING (LOKASI SHOWROOM):*\n• Status Kepemilikan Showroom: ${validasiOnboardingPayload.showroom_status}\n• Geotag Showroom: ${validasiOnboardingPayload.showroom_geo}\n• Note Showroom: ${validasiOnboardingPayload.showroom_note}\n`;
-      }
-    }
-
-    if (!isNoShowroomInfo) {
-      waText += `*Jumlah Stock:* ${stock} Unit\n*Penjualan Bulan Ini:* ${sales} Unit\n\n`;
-    } else {
-      waText += `*Kondisi Showroom:* (Tidak Ada Informasi)\n\n`;
-    }
-
-    if (ACTIVE_UNITS_STATE.length > 0) {
-      waText += `*PEMERIKSAAN FASILITAS AKTIF:*\n`;
-      ACTIVE_UNITS_STATE.forEach((u, i) => {
-        const statusStr = u.is_ovd ? 'OVERDUE' : ((u.is_h3_jto || isUnitNearJTO(u)) ? 'H-3 JTO' : 'LANCAR');
-        waText += `${i + 1}. *${u.nopol}* - ${u.unit}\n   • Status: ${statusStr}\n   • Fisik: ${u.terlihat}${u.terlihat === 'Tidak' ? ' (' + u.indikasi + ')' : ' [Foto Kamera OK]'}\n   • GPS Sesuai Real Unit: ${u.gps_match}\n   • Info Status Fasilitas: ${u.info_unit.join(', ') || '-'}\n`;
-        if (u.is_ovd || u.is_h3_jto || isUnitNearJTO(u)) {
-          waText += `   • Komitmen Pembayaran: ${u.komitmen}${u.tgl_komitmen ? ' (' + u.tgl_komitmen + ')' : ''}\n`;
-        }
-        if (u.is_ovd) {
-          waText += `   • Plan Penyelesaian OVD: ${u.ovd_plan || '-'}\n`;
-        }
-      });
-      waText += `\n`;
-    }
-
-    if (!isNoShowroomInfo) {
-      waText += `*CATATAN & ISSUE:*\n• Issue Terkait Digiasha: ${issueDigi}\n• Issue Internal Mitra: ${issueInternal}\n• Issue Kompetitor: ${issueKomp}\n`;
-    }
-
     const geoLat = (CURRENT_USER_GEO && CURRENT_USER_GEO.lat !== null && !isNaN(CURRENT_USER_GEO.lat)) ? CURRENT_USER_GEO.lat : null;
     const geoLong = (CURRENT_USER_GEO && CURRENT_USER_GEO.long !== null && !isNaN(CURRENT_USER_GEO.long)) ? CURRENT_USER_GEO.long : null;
-    const geoStr = (geoLat !== null && geoLong !== null) ? `${Number(geoLat).toFixed(5)},${Number(geoLong).toFixed(5)}` : "Lokasi Tidak Terdeteksi";
-
-    if (VISIT_STOCK_MEDIA_LIST.length > 0) {
-      const fCount = VISIT_STOCK_MEDIA_LIST.filter(m => m.type === "image").length;
-      const vCount = VISIT_STOCK_MEDIA_LIST.filter(m => m.type === "video").length;
-      waText += `• Media Stock Unit: ${VISIT_STOCK_MEDIA_LIST.length} File (${fCount} Foto, ${vCount} Video)\n`;
-    }
-    waText += `• Catatan Visit: ${catatanVisit}\n• Geotagging: ${geoStr}\n------------------------------------\n_Dikirim via Digiasha Field App_`;
 
     // Gunakan visit_id yang konsisten untuk sesi form ini agar retry bersifat idempoten
     if (!PENDING_VISIT_SUBMISSION_ID) {
@@ -11195,6 +11207,91 @@ async function handleFormSubmit(e) {
         try { renderPriorityList(); } catch (e) { }
       }
     }
+
+    // Susun Rekap WA dengan Short Link Media & Link Google Maps setelah upload selesai
+    const uploadedMedia = submitRes.media || {};
+    const shortShowroomUrl = toShortMediaUrl(uploadedMedia.showroomPhotoUrl || "");
+    const shortOnbDomUrl = toShortMediaUrl(uploadedMedia.onbDomisiliPhotoUrl || "");
+    const uploadedUnitPhotos = Array.isArray(uploadedMedia.unitPhotos) ? uploadedMedia.unitPhotos : [];
+    const uploadedStockItems = Array.isArray(uploadedMedia.stockMedia) ? uploadedMedia.stockMedia : [];
+    const geoGmapsLink = (geoLat !== null && geoLong !== null)
+      ? `https://maps.google.com/?q=${Number(geoLat).toFixed(5)},${Number(geoLong).toFixed(5)}`
+      : "Lokasi Tidak Terdeteksi";
+
+    let waText = `*LAPORAN HASIL KUNJUNGAN MITRA*\n------------------------------------\n*Mitra:* ${dealerName}\n*Lokasi:* ${lokasi}\n*Bertemu Siapa:* ${bertemu}\n`;
+    if (shortShowroomUrl) {
+      waText += `*Foto Kunjungan:* ${shortShowroomUrl}\n`;
+    }
+
+    if (validasiOnboardingPayload) {
+      if (validasiOnboardingPayload.visit_rumah) {
+        const domGmaps = (validasiOnboardingPayload.domisili_lat && validasiOnboardingPayload.domisili_long)
+          ? `https://maps.google.com/?q=${Number(validasiOnboardingPayload.domisili_lat).toFixed(5)},${Number(validasiOnboardingPayload.domisili_long).toFixed(5)}`
+          : validasiOnboardingPayload.domisili_geo;
+        waText += `\n*VALIDASI ONBOARDING (LOKASI RUMAH):*\n• Status Kepemilikan Domisili: ${validasiOnboardingPayload.domisili_status}\n• Geotag Domisili: ${domGmaps}\n• Foto Domisili: ${shortOnbDomUrl || "[Tersimpan]"}\n• Note Domisili: ${validasiOnboardingPayload.domisili_note}\n`;
+      }
+      if (validasiOnboardingPayload.visit_showroom) {
+        const shwGmaps = (validasiOnboardingPayload.showroom_lat && validasiOnboardingPayload.showroom_long)
+          ? `https://maps.google.com/?q=${Number(validasiOnboardingPayload.showroom_lat).toFixed(5)},${Number(validasiOnboardingPayload.showroom_long).toFixed(5)}`
+          : validasiOnboardingPayload.showroom_geo;
+        waText += `\n*VALIDASI ONBOARDING (LOKASI SHOWROOM):*\n• Status Kepemilikan Showroom: ${validasiOnboardingPayload.showroom_status}\n• Geotag Showroom: ${shwGmaps}\n• Note Showroom: ${validasiOnboardingPayload.showroom_note}\n`;
+      }
+    }
+
+    if (!isNoShowroomInfo) {
+      waText += `*Jumlah Stock:* ${stock} Unit\n*Penjualan Bulan Ini:* ${sales} Unit\n\n`;
+    } else {
+      waText += `*Kondisi Showroom:* (Tidak Ada Informasi)\n\n`;
+    }
+
+    if (clonedUnitChecks.length > 0) {
+      waText += `*PEMERIKSAAN FASILITAS AKTIF:*\n`;
+      clonedUnitChecks.forEach((u, i) => {
+        const statusStr = u.is_ovd ? 'OVERDUE' : ((u.is_h3_jto || isUnitNearJTO(u)) ? 'H-3 JTO' : 'LANCAR');
+        const matchedPhoto = uploadedUnitPhotos[i]?.url || uploadedUnitPhotos.find(p => (u.no_fasilitas && p.no_fasilitas === u.no_fasilitas) || p.nopol === u.nopol)?.url || "";
+        const shortUnitPhoto = toShortMediaUrl(matchedPhoto);
+        const fisikDetail = u.terlihat === 'Tidak'
+          ? ` (${u.indikasi})`
+          : (shortUnitPhoto ? ` - ${shortUnitPhoto}` : ' [Foto Kamera OK]');
+        waText += `${i + 1}. *${u.nopol}* - ${u.unit}\n   • Status: ${statusStr}\n   • Fisik: ${u.terlihat}${fisikDetail}\n   • GPS Sesuai Real Unit: ${u.gps_match}\n   • Info Status Fasilitas: ${(u.info_unit || []).join(', ') || '-'}\n`;
+        if (u.is_ovd || u.is_h3_jto || isUnitNearJTO(u)) {
+          waText += `   • Komitmen Pembayaran: ${u.komitmen}${u.tgl_komitmen ? ' (' + u.tgl_komitmen + ')' : ''}\n`;
+        }
+        if (u.is_ovd) {
+          waText += `   • Plan Penyelesaian OVD: ${u.ovd_plan || '-'}\n`;
+        }
+      });
+      waText += `\n`;
+    }
+
+    if (!isNoShowroomInfo) {
+      waText += `*CATATAN & ISSUE:*\n• Issue Terkait Digiasha: ${issueDigi}\n• Issue Internal Mitra: ${issueInternal}\n• Issue Kompetitor: ${issueKomp}\n`;
+    }
+
+    if (clonedStockMedia.length > 0 || uploadedStockItems.length > 0) {
+      const fCount = uploadedStockItems.length > 0
+        ? uploadedStockItems.filter(m => m.type === "image").length
+        : clonedStockMedia.filter(m => m.type === "image").length;
+      const vCount = uploadedStockItems.length > 0
+        ? uploadedStockItems.filter(m => m.type === "video").length
+        : clonedStockMedia.filter(m => m.type === "video").length;
+      const totalStockFiles = uploadedStockItems.length > 0 ? uploadedStockItems.length : clonedStockMedia.length;
+      waText += `• Media Stock Unit: ${totalStockFiles} File (${fCount} Foto, ${vCount} Video)\n`;
+      let fIdx = 0;
+      let vIdx = 0;
+      uploadedStockItems.forEach((m) => {
+        const sUrl = toShortMediaUrl(m.url);
+        if (!sUrl) return;
+        if (m.type === "video") {
+          vIdx++;
+          waText += `  - Video ${vIdx}: ${sUrl}\n`;
+        } else {
+          fIdx++;
+          waText += `  - Foto ${fIdx}: ${sUrl}\n`;
+        }
+      });
+    }
+    waText += `• Catatan Visit: ${catatanVisit}\n• Geotagging: ${geoGmapsLink}\n------------------------------------\n_Dikirim via Digiasha Field App_`;
 
     openSummaryModal("Laporan Berhasil Disimpan!", "Tersimpan aman di sistem & siap disalin ke WhatsApp Group", waText, "bg-emerald-600");
   } catch (err) {
