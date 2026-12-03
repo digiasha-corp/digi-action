@@ -4,9 +4,9 @@
     <div class="min-w-0">
       <div class="flex items-center space-x-1.5 mb-0.5">
         <i class="fa-solid fa-clock-rotate-left text-amber-400 text-xs"></i>
-        <span class="text-xs font-bold block leading-tight">Riwayat Aktivitas PIC</span>
+        <span class="text-xs font-bold block leading-tight">Riwayat Aktivitas PIC (FAC &amp; MD)</span>
       </div>
-      <p class="text-[10px] text-slate-300">Visit Mitra • Calon Mitra • GPS Maintenance</p>
+      <p class="text-[10px] text-slate-300">Visit FAC • Maintain MD • Onboarding • GPS Maintenance</p>
     </div>
     <div class="flex items-center space-x-1.5 shrink-0">
       <button type="button" onclick="loadActivityHistory(true)" id="btn-refresh-history" title="Muat Ulang Riwayat" class="w-8 h-8 bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 rounded-xl text-xs font-bold flex items-center justify-center shadow-xs transition">
@@ -26,10 +26,11 @@
   <!-- Filter Jenis Aktivitas -->
   <div>
     <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">Jenis Aktivitas</span>
-    <div class="grid grid-cols-4 gap-1 text-[11px] font-bold">
+    <div class="grid grid-cols-5 gap-1 text-[10px] sm:text-[11px] font-bold">
       <button type="button" onclick="setHistoryTypeFilter('ALL')" id="h-type-all" class="py-1.5 px-1 rounded-xl bg-slate-900 text-white text-center shadow-xs transition truncate">Semua</button>
-      <button type="button" onclick="setHistoryTypeFilter('VISIT')" id="h-type-visit" class="py-1.5 px-1 rounded-xl bg-slate-200 text-slate-700 text-center hover:bg-slate-300 transition truncate">Visit Mitra</button>
-      <button type="button" onclick="setHistoryTypeFilter('ONBOARDING')" id="h-type-onb" class="py-1.5 px-1 rounded-xl bg-slate-200 text-slate-700 text-center hover:bg-slate-300 transition truncate">Calon Mitra</button>
+      <button type="button" onclick="setHistoryTypeFilter('VISIT')" id="h-type-visit" class="py-1.5 px-1 rounded-xl bg-slate-200 text-slate-700 text-center hover:bg-slate-300 transition truncate">Visit FAC</button>
+      <button type="button" onclick="setHistoryTypeFilter('VISIT_MD_MAINTAIN')" id="h-type-md-maint" class="py-1.5 px-1 rounded-xl bg-slate-200 text-slate-700 text-center hover:bg-slate-300 transition truncate">Maintain MD</button>
+      <button type="button" onclick="setHistoryTypeFilter('ONBOARDING')" id="h-type-onb" class="py-1.5 px-1 rounded-xl bg-slate-200 text-slate-700 text-center hover:bg-slate-300 transition truncate">Onboarding</button>
       <button type="button" onclick="setHistoryTypeFilter('GPS')" id="h-type-gps" class="py-1.5 px-1 rounded-xl bg-slate-200 text-slate-700 text-center hover:bg-slate-300 transition truncate">GPS Maint.</button>
     </div>
   </div>

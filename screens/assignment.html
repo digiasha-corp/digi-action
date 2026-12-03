@@ -2,13 +2,32 @@
   <div class="bg-purple-50 border border-purple-200 p-3 rounded-xl flex items-start space-x-2 text-xs text-purple-900">
     <i class="fa-solid fa-bullhorn text-purple-600 mt-0.5 text-sm"></i>
     <div>
-      <span class="font-bold block">Assign Concern Visit</span>
-      <span class="text-[10px] text-purple-700">Tandai concern kunjungan mitra atau unit tertentu.</span>
+      <span class="font-bold block">Assign Concern Visit (FAC &amp; MD)</span>
+      <span class="text-[10px] text-purple-700">Tandai concern kunjungan mitra atau fasilitas untuk Tim FAC, Tim MD, atau keduanya.</span>
     </div>
   </div>
 
   <form onsubmit="handleAssignConcernSubmit(event)" class="space-y-3.5">
     <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+      <!-- Target Tim / Divisi (FAC / MD / Keduanya) -->
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1.5">Target Tim Kunjungan <span class="text-red-500">*</span></label>
+        <div class="grid grid-cols-3 gap-1.5">
+          <label class="border border-slate-300 rounded-xl p-2 text-center text-xs font-bold text-slate-700 block cursor-pointer has-[:checked]:bg-amber-600 has-[:checked]:text-white has-[:checked]:border-amber-600 transition shadow-2xs select-none">
+            <input type="radio" name="assign_target_division" value="FAC" checked onchange="onChangeAssignTargetDivision(this.value)" class="hidden" />
+            <div class="text-[11px]"><i class="fa-solid fa-shield-halved mr-1 text-[10px]"></i>Tim FAC</div>
+          </label>
+          <label class="border border-slate-300 rounded-xl p-2 text-center text-xs font-bold text-slate-700 block cursor-pointer has-[:checked]:bg-indigo-600 has-[:checked]:text-white has-[:checked]:border-indigo-600 transition shadow-2xs select-none">
+            <input type="radio" name="assign_target_division" value="MD" onchange="onChangeAssignTargetDivision(this.value)" class="hidden" />
+            <div class="text-[11px]"><i class="fa-solid fa-briefcase mr-1 text-[10px]"></i>Tim MD</div>
+          </label>
+          <label class="border border-slate-300 rounded-xl p-2 text-center text-xs font-bold text-slate-700 block cursor-pointer has-[:checked]:bg-purple-700 has-[:checked]:text-white has-[:checked]:border-purple-700 transition shadow-2xs select-none">
+            <input type="radio" name="assign_target_division" value="BOTH" onchange="onChangeAssignTargetDivision(this.value)" class="hidden" />
+            <div class="text-[11px]"><i class="fa-solid fa-users mr-1 text-[10px]"></i>FAC &amp; MD</div>
+          </label>
+        </div>
+      </div>
+
       <div class="relative" id="assign-dealer-search-wrapper">
         <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pilih Mitra <span class="text-red-500">*</span></label>
         <select id="assign-select-dealer" onchange="onAssignDealerSelected(this.value)" required class="sr-only">

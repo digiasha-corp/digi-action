@@ -1,0 +1,594 @@
+<div class="space-y-3.5 pb-12">
+  <form id="form-visit-md" novalidate onsubmit="handleFormVisitMdSubmit(event)" onkeydown="if(event.key==='Enter' && event.target.tagName==='INPUT' && event.target.id!=='md-unit-baru-input' && event.target.type!=='submit'){event.preventDefault();}" class="space-y-3.5">
+
+    <!-- =================================================================== -->
+    <!-- SEGMEN 1: IDENTITAS & JENIS AKTIVITAS VISIT MD                      -->
+    <!-- =================================================================== -->
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+        <div class="flex items-center space-x-2">
+          <span class="w-5 h-5 rounded-full bg-indigo-700 text-white text-[10px] font-bold flex items-center justify-center">1</span>
+          <h3 class="text-xs font-bold text-slate-800 uppercase">Form Visit MD - Identitas &amp; Aktivitas</h3>
+        </div>
+        <div id="visit-md-cover-area-badge" class="hidden text-[10px] font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-200 shrink-0"></div>
+      </div>
+
+      <!-- Jenis Aktivitas: Maintain / Onboarding -->
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1.5">Jenis Aktivitas <span class="text-red-500">*</span></label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="border border-slate-300 rounded-xl p-2.5 text-center text-xs font-bold block cursor-pointer hover:border-indigo-500 has-[:checked]:bg-slate-900 has-[:checked]:text-white has-[:checked]:border-slate-900 transition shadow-2xs select-none">
+            <input type="radio" name="md_jenis_aktivitas" value="Maintain" checked onchange="onChangeMdJenisAktivitas(this.value)" class="hidden" />
+            <i class="fa-solid fa-handshake mr-1 text-[11px]"></i>
+            <span>Maintain</span>
+          </label>
+          <label class="border border-slate-300 rounded-xl p-2.5 text-center text-xs font-bold block cursor-pointer hover:border-teal-600 has-[:checked]:bg-teal-700 has-[:checked]:text-white has-[:checked]:border-teal-700 transition shadow-2xs select-none">
+            <input type="radio" name="md_jenis_aktivitas" value="Onboarding" onchange="onChangeMdJenisAktivitas(this.value)" class="hidden" />
+            <i class="fa-solid fa-user-plus mr-1 text-[11px]"></i>
+            <span>Onboarding (Rekruitment)</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- [MODE MAINTAIN] Nama Mitra Searchable Dropdown -->
+      <div id="md-seg1-box-maintain" class="space-y-3">
+        <div class="relative" id="md-dealer-search-wrapper">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nama Mitra <span class="text-red-500">*</span></label>
+          <select id="md-input-dealer" onchange="onMdDealerSelected(this.value)" class="sr-only">
+            <option value="">-- Pilih Mitra --</option>
+          </select>
+
+          <div class="relative">
+            <div class="relative flex items-center">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 text-slate-400 text-xs pointer-events-none"></i>
+              <input
+                type="text"
+                id="md-dealer-search-input"
+                placeholder="Ketik untuk cari mitra / cabang..."
+                autocomplete="off"
+                onfocus="openMdDealerSearchDropdown()"
+                onclick="openMdDealerSearchDropdown()"
+                oninput="filterMdDealerSearchOptions(this.value)"
+                onblur="onMdDealerSearchInputBlur()"
+                class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-8 py-2.5 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:bg-white focus:border-slate-800 focus:ring-1 focus:ring-slate-800 transition outline-none"
+              />
+              <button
+                type="button"
+                id="md-dealer-search-clear-btn"
+                onclick="clearMdDealerSearchSelection()"
+                class="hidden absolute right-2 text-slate-400 hover:text-slate-600 text-xs p-1"
+              >
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+              <i id="md-dealer-search-chevron" class="fa-solid fa-chevron-down absolute right-3 text-slate-400 text-[10px] pointer-events-none"></i>
+            </div>
+
+            <div
+              id="md-dealer-search-dropdown"
+              class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-56 overflow-y-auto z-50 divide-y divide-slate-100"
+            ></div>
+          </div>
+        </div>
+
+        <!-- Pengingat Concern / Pemicu Prioritas MD -->
+        <div id="md-box-concern-prioritas" class="hidden bg-indigo-50 border border-indigo-200 p-3 rounded-xl space-y-1.5">
+          <div class="flex items-center space-x-1.5 text-[11px] font-bold text-indigo-950">
+            <i class="fa-solid fa-bell text-indigo-600"></i>
+            <span>Pemicu Prioritas &amp; Concern MD</span>
+          </div>
+          <div id="md-text-concern-display" class="text-xs text-indigo-950 bg-white/90 p-2.5 rounded-lg border border-indigo-200 font-medium leading-relaxed whitespace-pre-line"></div>
+        </div>
+      </div>
+
+      <!-- [MODE ONBOARDING] Jenis Calon Mitra & Existing Database Searchable Dropdown -->
+      <div id="md-seg1-box-onboarding" class="hidden space-y-3 pt-1">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1.5">Jenis Calon Mitra <span class="text-red-500">*</span></label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="border border-slate-300 rounded-xl p-2 text-center text-xs font-semibold block cursor-pointer hover:border-teal-600 has-[:checked]:bg-teal-700 has-[:checked]:text-white has-[:checked]:border-teal-700 transition select-none">
+              <input type="radio" name="md_jenis_calon_mitra" value="New" checked onchange="onChangeMdJenisCalonMitra(this.value)" class="hidden" />
+              <span>New (Calon Mitra Baru)</span>
+            </label>
+            <label class="border border-slate-300 rounded-xl p-2 text-center text-xs font-semibold block cursor-pointer hover:border-teal-600 has-[:checked]:bg-teal-700 has-[:checked]:text-white has-[:checked]:border-teal-700 transition select-none">
+              <input type="radio" name="md_jenis_calon_mitra" value="Existing Database" onchange="onChangeMdJenisCalonMitra(this.value)" class="hidden" />
+              <span>Existing Database</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Muncul hanya jika pilih Existing Database -->
+        <div id="md-seg1-box-existing-db" class="hidden space-y-2">
+          <div class="relative" id="md-existing-onb-search-wrapper">
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-[11px] font-semibold text-slate-600">Nama Calon Mitra (Existing On-Process) <span class="text-red-500">*</span></label>
+              <span id="md-existing-onb-count-badge" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">0 Aktif</span>
+            </div>
+            <select id="md-select-existing-onb" onchange="onSelectMdExistingOnb(this.value)" class="sr-only">
+              <option value="">-- Pilih Calon Mitra --</option>
+            </select>
+
+            <div class="relative">
+              <div class="relative flex items-center">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 text-slate-400 text-xs pointer-events-none"></i>
+                <input
+                  type="text"
+                  id="md-existing-onb-search-input"
+                  placeholder="Cari nama calon mitra (Penawaran / Coll Doc / Survey)..."
+                  autocomplete="off"
+                  onfocus="openMdExistingOnbDropdown()"
+                  onclick="openMdExistingOnbDropdown()"
+                  oninput="filterMdExistingOnbOptions(this.value)"
+                  onblur="onMdExistingOnbBlur()"
+                  class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-8 py-2.5 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:bg-white focus:border-teal-700 focus:ring-1 focus:ring-teal-700 transition outline-none"
+                />
+                <button
+                  type="button"
+                  id="md-existing-onb-clear-btn"
+                  onclick="clearMdExistingOnbSelection()"
+                  class="hidden absolute right-2 text-slate-400 hover:text-slate-600 text-xs p-1"
+                >
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+                <i id="md-existing-onb-chevron" class="fa-solid fa-chevron-down absolute right-3 text-slate-400 text-[10px] pointer-events-none"></i>
+              </div>
+
+              <div
+                id="md-existing-onb-dropdown"
+                class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-56 overflow-y-auto z-50 divide-y divide-slate-100"
+              ></div>
+            </div>
+            <span class="text-[10px] text-slate-400 mt-1 block">Menampilkan calon mitra berstatus Penawaran / Coll Doc / Survey sesuai cakupan area Anda.</span>
+          </div>
+
+          <!-- Preview Calon Mitra Terpilih -->
+          <div id="md-existing-onb-preview" class="hidden p-3 bg-teal-50/70 border border-teal-200 rounded-xl text-xs space-y-1 text-slate-700">
+            <div class="flex justify-between items-start gap-2">
+              <div class="min-w-0">
+                <span class="font-bold text-slate-900 text-xs block truncate" id="md-prev-onb-usaha">-</span>
+                <span class="text-[11px] text-teal-800 font-medium block truncate" id="md-prev-onb-pj">Penanggung Jawab: -</span>
+              </div>
+              <span id="md-prev-onb-stage" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-teal-700 text-white uppercase shrink-0">Penawaran</span>
+            </div>
+            <div class="text-[10px] text-slate-500" id="md-prev-onb-pic">PIC Terakhir: -</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bertemu Dengan (Muncul Selalu Apapun Jenisnya) -->
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Bertemu dengan <span class="text-red-500">*</span></label>
+        <div class="relative">
+          <i class="fa-solid fa-user-check absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+          <select id="md-select-bertemu" required class="w-full bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-8 py-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:border-slate-800 focus:ring-1 focus:ring-slate-800 transition outline-none">
+            <option value="Owner">Owner</option>
+            <option value="Penanggung Jawab">Penanggung Jawab</option>
+            <option value="Keluarga">Keluarga</option>
+            <option value="Pekerja">Pekerja</option>
+            <option value="Tidak ada">Tidak ada</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- SEGMEN 2: PROFIL CALON MITRA BARU (MUNCUL JIKA ONBOARDING + NEW)    -->
+    <!-- =================================================================== -->
+    <div id="md-segment-2-new-onb" class="hidden bg-white p-4 rounded-2xl border border-teal-200 shadow-sm space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+        <div class="flex items-center space-x-2">
+          <span class="w-5 h-5 rounded-full bg-teal-700 text-white text-[10px] font-bold flex items-center justify-center">2</span>
+          <h3 class="text-xs font-bold text-slate-800 uppercase">Profil &amp; Lokasi Calon Mitra Baru</h3>
+        </div>
+        <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">New Calon Mitra</span>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nama Calon Mitra <span class="text-red-500">*</span></label>
+        <input type="text" id="md-new-nama-calon" placeholder="Contoh: Berkah Jaya Mobilindo" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:border-teal-700 outline-none" />
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Penanggung Jawab <span class="text-red-500">*</span></label>
+        <input type="text" id="md-new-penanggung-jawab" placeholder="Nama lengkap Owner / Penanggung Jawab" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:border-teal-700 outline-none" />
+      </div>
+
+      <!-- Geo Location Tempat Usaha (Push Button) -->
+      <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs font-bold text-slate-800">Geo Location Tempat Usaha <span class="text-red-500">*</span></span>
+            <span id="md-usaha-geo-badge" class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-slate-200 text-slate-600">Belum Diambil</span>
+          </div>
+          <span id="md-usaha-geo-display" class="text-[10px] text-slate-500 block truncate mt-0.5">Tekan tombol Ambil Koordinat untuk mengunci lokasi usaha</span>
+        </div>
+        <button type="button" onclick="tagMdUsahaGeolocation()" class="px-3 py-2 bg-teal-700 hover:bg-teal-800 active:scale-95 text-white rounded-xl text-xs font-bold shrink-0 transition shadow-xs flex items-center space-x-1">
+          <i class="fa-solid fa-location-crosshairs"></i>
+          <span>Ambil Koordinat</span>
+        </button>
+      </div>
+
+      <!-- Foto Tempat Usaha (2 Tombol: Take Picture & Select from Gallery) -->
+      <div class="space-y-2">
+        <label class="block text-[11px] font-semibold text-slate-600">Foto Tempat Usaha <span class="text-red-500">*</span></label>
+        <div id="md-usaha-photo-buttons" class="grid grid-cols-2 gap-2.5 border-2 border-dashed border-slate-300 rounded-2xl p-3 bg-slate-50/60">
+          <button type="button" onclick="openMdLiveCamera('usaha')" class="flex flex-col items-center justify-center py-3 px-2 rounded-xl border border-slate-300 bg-white hover:bg-teal-700 hover:text-white hover:border-teal-700 text-slate-800 transition shadow-2xs active:scale-95 group">
+            <i class="fa-solid fa-camera text-lg text-teal-600 group-hover:text-white mb-1"></i>
+            <span class="text-xs font-bold">Take Picture</span>
+            <span class="text-[9px] text-slate-400 group-hover:text-teal-100">Kamera Langsung</span>
+          </button>
+          <button type="button" onclick="triggerCameraInput('file-md-usaha-gallery')" class="flex flex-col items-center justify-center py-3 px-2 rounded-xl border border-slate-300 bg-white hover:bg-indigo-700 hover:text-white hover:border-indigo-700 text-slate-800 transition shadow-2xs active:scale-95 group">
+            <i class="fa-solid fa-images text-lg text-indigo-600 group-hover:text-white mb-1"></i>
+            <span class="text-xs font-bold">Select Gallery</span>
+            <span class="text-[9px] text-slate-400 group-hover:text-indigo-100">Pilih dari Galeri</span>
+          </button>
+          <input type="file" id="file-md-usaha-camera-fallback" accept="image/*" capture="environment" class="hidden" onchange="handleMdUsahaPhotoFile(this, 'Kamera')" />
+          <input type="file" id="file-md-usaha-gallery" accept="image/*" class="hidden" onchange="handleMdUsahaPhotoFile(this, 'Galeri')" />
+        </div>
+
+        <div id="md-usaha-photo-preview-card" class="hidden space-y-2">
+          <div class="relative rounded-2xl overflow-hidden border border-slate-300 bg-slate-900 shadow-sm flex items-center justify-center">
+            <img id="img-md-usaha-preview" src="" alt="Foto Tempat Usaha" class="w-full h-44 object-cover" />
+            <div class="absolute bottom-2 left-2 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center">
+              <i class="fa-solid fa-store mr-1 text-emerald-400"></i>
+              <span id="md-usaha-photo-source-label">Foto Tempat Usaha Siap</span>
+            </div>
+          </div>
+          <div class="flex items-center justify-between px-1">
+            <span class="text-[11px] text-emerald-700 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i> Foto Tempat Usaha Tersimpan</span>
+            <button type="button" onclick="removeMdUsahaPhoto()" class="text-xs font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-lg border border-red-200 transition">
+              <i class="fa-solid fa-trash-can mr-1 text-[10px]"></i> Ganti Foto
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- SEGMEN 3: PROGRES ONBOARDING (MUNCUL JIKA ONBOARDING NEW/EXISTING)  -->
+    <!-- =================================================================== -->
+    <div id="md-segment-3-onb-progress" class="hidden bg-white p-4 rounded-2xl border border-teal-200 shadow-sm space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+        <div class="flex items-center space-x-2">
+          <span class="w-5 h-5 rounded-full bg-teal-700 text-white text-[10px] font-bold flex items-center justify-center">3</span>
+          <h3 class="text-xs font-bold text-slate-800 uppercase">Tujuan &amp; Progres Onboarding</h3>
+        </div>
+      </div>
+
+      <!-- Tujuan Kunjungan: Penawaran / Coll Doc / Survey (Multiple Select Checklist) -->
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1.5">Tujuan Kunjungan <span class="text-red-500">*</span> <span class="text-[10px] font-normal text-slate-400">(Bisa pilih lebih dari 1)</span></label>
+        <div class="grid grid-cols-3 gap-2">
+          <label class="border border-slate-300 rounded-xl p-2.5 text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer hover:border-teal-600 has-[:checked]:bg-teal-700 has-[:checked]:text-white has-[:checked]:border-teal-700 transition select-none">
+            <input type="checkbox" name="md_tujuan_kunjungan" value="Penawaran" checked class="w-3.5 h-3.5 rounded text-teal-600 focus:ring-teal-500 accent-white shrink-0" />
+            <span>Penawaran</span>
+          </label>
+          <label class="border border-slate-300 rounded-xl p-2.5 text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer hover:border-teal-600 has-[:checked]:bg-teal-700 has-[:checked]:text-white has-[:checked]:border-teal-700 transition select-none">
+            <input type="checkbox" name="md_tujuan_kunjungan" value="Coll Doc" class="w-3.5 h-3.5 rounded text-teal-600 focus:ring-teal-500 accent-white shrink-0" />
+            <span>Coll Doc</span>
+          </label>
+          <label class="border border-slate-300 rounded-xl p-2.5 text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer hover:border-teal-600 has-[:checked]:bg-teal-700 has-[:checked]:text-white has-[:checked]:border-teal-700 transition select-none">
+            <input type="checkbox" name="md_tujuan_kunjungan" value="Survey" class="w-3.5 h-3.5 rounded text-teal-600 focus:ring-teal-500 accent-white shrink-0" />
+            <span>Survey</span>
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status Proses Onboarding <span class="text-red-500">*</span></label>
+        <textarea id="md-onb-status-proses" rows="2" placeholder="Jabarkan progres proses onboarding saat ini..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs focus:bg-white focus:border-teal-700 outline-none"></textarea>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kendala Onboarding <span class="text-red-500">*</span></label>
+        <textarea id="md-onb-kendala" rows="2" placeholder="Jabarkan kendala yang dihadapi (atau ketik 'Tidak ada' jika lancar)..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs focus:bg-white focus:border-teal-700 outline-none"></textarea>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Plan Selanjutnya <span class="text-red-500">*</span></label>
+        <textarea id="md-onb-plan" rows="2" placeholder="Jabarkan rencana tindak lanjut berikutnya..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs focus:bg-white focus:border-teal-700 outline-none"></textarea>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- SEGMEN 4: KONDISI & POTENSI BISNIS MITRA (MUNCUL JIKA MAINTAIN)     -->
+    <!-- =================================================================== -->
+    <div id="md-segment-4-maintain-info" class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-2 gap-2">
+        <div class="flex items-center space-x-2">
+          <span class="w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
+            <i class="fa-solid fa-chart-pie text-[9px]"></i>
+          </span>
+          <h3 class="text-xs font-bold text-slate-800 uppercase">Kondisi &amp; Potensi Bisnis Mitra</h3>
+        </div>
+        <label class="flex items-center space-x-1.5 cursor-pointer select-none bg-slate-100 hover:bg-slate-200 active:scale-95 px-2.5 py-1 rounded-xl transition border border-slate-200 shrink-0">
+          <input type="checkbox" id="md-toggle-seg4-no-info" onchange="toggleMdSegmen4NoInfo(this.checked)" class="w-3.5 h-3.5 rounded text-slate-900 border-slate-300 focus:ring-slate-900 cursor-pointer" />
+          <span class="text-[10px] font-bold text-slate-700">Tidak Ada Info</span>
+        </label>
+      </div>
+
+      <div id="md-box-seg4-no-info-notice" class="hidden p-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-center text-xs text-slate-500 font-medium">
+        <i class="fa-solid fa-ban mr-1.5 text-slate-400"></i> Informasi stok, penjualan &amp; potensi dilewati (tidak ada info).
+      </div>
+
+      <div id="md-box-seg4-fields" class="space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Jumlah Stock Saat Kunjungan <span class="text-red-500">*</span></label>
+            <input type="number" id="md-input-stock-kunjungan" min="0" placeholder="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-800 focus:bg-white focus:border-slate-800 outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Jumlah Stock Idle (BPKB Ready) <span class="text-red-500">*</span></label>
+            <input type="number" id="md-input-stock-idle" min="0" placeholder="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-800 focus:bg-white focus:border-slate-800 outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Penjualan Cash Bulan Ini <span class="text-red-500">*</span></label>
+            <input type="number" id="md-input-sales-cash" min="0" placeholder="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-800 focus:bg-white focus:border-slate-800 outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Penjualan Credit Bln Ini (Min PO) <span class="text-red-500">*</span></label>
+            <input type="number" id="md-input-sales-credit" min="0" placeholder="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-bold text-slate-800 focus:bg-white focus:border-slate-800 outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">SF Kompetitor Aktif</label>
+          <input type="text" id="md-input-sf-kompetitor" placeholder="Contoh: BFI, Adira, Mandiri Tunas Finance (kosongkan jika tidak ada)" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:border-slate-800 outline-none" />
+        </div>
+
+        <!-- Multi-Chip Input Box (Seperti Multiple Email di Gmail) -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-[11px] font-semibold text-slate-600">Unit Baru Bulan Ini <span class="text-indigo-700 font-bold">(Merk_Type_Tahun)</span></label>
+            <span id="md-unit-baru-count" class="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">0 Unit</span>
+          </div>
+          <div id="md-unit-baru-tag-box" onclick="document.getElementById('md-unit-baru-input')?.focus()" class="w-full min-h-[46px] bg-slate-50 focus-within:bg-white border border-slate-300 focus-within:border-indigo-600 focus-within:ring-1 focus-within:ring-indigo-600 rounded-xl p-2 flex flex-wrap items-center gap-1.5 cursor-text transition">
+            <div id="md-unit-baru-chips" class="contents"></div>
+            <div class="flex items-center flex-1 min-w-[160px] gap-1">
+              <input
+                type="text"
+                id="md-unit-baru-input"
+                placeholder="Ketik misal Toyota_Avanza_2021 lalu Enter..."
+                autocomplete="off"
+                onkeydown="handleMdUnitBaruKeyDown(event)"
+                onblur="commitPendingMdUnitBaruTag()"
+                class="flex-1 bg-transparent text-xs font-semibold text-slate-800 placeholder-slate-400 outline-none py-1 px-1"
+              />
+              <button type="button" onclick="commitPendingMdUnitBaruTag()" title="Tambah Unit" class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-bold shrink-0 transition">
+                <i class="fa-solid fa-plus"></i>
+              </button>
+            </div>
+          </div>
+          <span class="text-[10px] text-slate-400 mt-1 block">Tekan <strong>Enter</strong>, tanda koma (<strong>,</strong>), atau tombol <strong>+</strong> untuk memisahkan tiap unit menjadi item tersendiri.</span>
+        </div>
+
+        <!-- Potensi Sales (Multi-Select Checklist) -->
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1.5">Potensi Sales <span class="text-red-500">*</span> <span class="text-[10px] font-normal text-slate-400">(Bisa pilih lebih dari 1)</span></label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+            <label class="flex items-center space-x-2.5 p-2 rounded-xl border border-slate-200 bg-white hover:border-indigo-400 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/70 transition select-none text-xs">
+              <input type="checkbox" name="md_potensi_sales_chk" value="Tidak ada plan" onchange="onChangeMdPotensiSalesChecklist()" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 shrink-0" />
+              <span class="font-semibold text-slate-800">Tidak ada plan</span>
+            </label>
+            <label class="flex items-center space-x-2.5 p-2 rounded-xl border border-slate-200 bg-white hover:border-indigo-400 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/70 transition select-none text-xs">
+              <input type="checkbox" name="md_potensi_sales_chk" value="Tidak ada stock ready" onchange="onChangeMdPotensiSalesChecklist()" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 shrink-0" />
+              <span class="font-semibold text-slate-800">Tidak ada stock ready</span>
+            </label>
+            <label class="flex items-center space-x-2.5 p-2 rounded-xl border border-slate-200 bg-white hover:border-indigo-400 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/70 transition select-none text-xs">
+              <input type="checkbox" name="md_potensi_sales_chk" value="Tunggu info unit" onchange="onChangeMdPotensiSalesChecklist()" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 shrink-0" />
+              <span class="font-semibold text-slate-800">Tunggu info unit</span>
+            </label>
+            <label class="flex items-center space-x-2.5 p-2 rounded-xl border border-slate-200 bg-white hover:border-indigo-400 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/70 transition select-none text-xs">
+              <input type="checkbox" name="md_potensi_sales_chk" value="Akan di infokan" onchange="onChangeMdPotensiSalesChecklist()" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 shrink-0" />
+              <span class="font-semibold text-slate-800">Akan di infokan</span>
+            </label>
+            <label class="flex items-center space-x-2.5 p-2 rounded-xl border border-slate-200 bg-white hover:border-indigo-400 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/70 transition select-none text-xs">
+              <input type="checkbox" name="md_potensi_sales_chk" value="Ada Plan pencairan" onchange="onChangeMdPotensiSalesChecklist()" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 shrink-0" />
+              <span class="font-semibold text-slate-800">Ada Plan pencairan</span>
+            </label>
+            <label class="flex items-center space-x-2.5 p-2 rounded-xl border border-slate-200 bg-white hover:border-indigo-400 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/70 transition select-none text-xs">
+              <input type="checkbox" id="md-potensi-sales-chk-lainnya" name="md_potensi_sales_chk" value="Lainnya" onchange="onChangeMdPotensiSalesChecklist()" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 shrink-0" />
+              <span class="font-semibold text-slate-800">Lainnya</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="md-box-potensi-lainnya" class="hidden">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Penjabaran Potensi Sales Lainnya <span class="text-red-500">*</span></label>
+          <textarea id="md-input-potensi-lainnya" rows="2" placeholder="Tuliskan detail potensi sales / rencana pencairan lainnya..." class="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs focus:bg-white focus:border-indigo-600 outline-none"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- SEGMEN 5: KONTRAK AKTIF (MUNCUL JIKA MAINTAIN - OPSIONAL PER UNIT)  -->
+    <!-- =================================================================== -->
+    <div id="md-segment-5-kontrak-aktif" class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-2 gap-2">
+        <div class="flex items-center space-x-2">
+          <span class="w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
+            <i class="fa-solid fa-car-side text-[9px]"></i>
+          </span>
+          <div>
+            <h3 class="text-xs font-bold text-slate-800 uppercase leading-tight">Status Kontrak / Aset Aktif</h3>
+          </div>
+          <span id="md-unit-count-badge" class="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-bold">0 Kontrak</span>
+        </div>
+        <label class="flex items-center space-x-1.5 cursor-pointer select-none bg-slate-100 hover:bg-slate-200 active:scale-95 px-2.5 py-1 rounded-xl transition border border-slate-200 shrink-0">
+          <input type="checkbox" id="md-toggle-seg5-no-info" onchange="toggleMdSegmen5NoInfo(this.checked)" class="w-3.5 h-3.5 rounded text-slate-900 border-slate-300 focus:ring-slate-900 cursor-pointer" />
+          <span class="text-[10px] font-bold text-slate-700">Tidak Ada Info</span>
+        </label>
+      </div>
+
+      <div id="md-box-seg5-no-info-notice" class="hidden p-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-center text-xs text-slate-500 font-medium">
+        <i class="fa-solid fa-ban mr-1.5 text-slate-400"></i> Informasi kontrak aktif dilewati (tidak ada info).
+      </div>
+
+      <div id="md-box-seg5-content" class="space-y-2.5">
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          Klik pada kontrak aktif di bawah ini untuk mencatat status aset yang didapatkan saja <strong>(tidak wajib diisi semua)</strong>.
+        </p>
+        <div id="md-box-empty-facility" class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-center text-xs text-slate-500">
+          Pilih mitra terlebih dahulu untuk memuat daftar kontrak aktif.
+        </div>
+        <div id="md-container-unit-list" class="hidden space-y-2"></div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- SEGMEN 6: BUKTI LAPANGAN (SELFIE KAMERA TERKUNCI & GEOTAG VISIT)    -->
+    <!-- =================================================================== -->
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3.5">
+      <div class="flex items-center space-x-2 border-b border-slate-100 pb-2">
+        <span class="w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
+          <i class="fa-solid fa-camera-retro text-[9px]"></i>
+        </span>
+        <h3 class="text-xs font-bold text-slate-800 uppercase">Bukti Kunjungan Lapangan</h3>
+      </div>
+
+      <!-- Geotag Lokasi Visit -->
+      <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs font-bold text-slate-800">Geotag Lokasi Visit <span class="text-red-500">*</span></span>
+            <span id="md-visit-geo-badge" class="text-[9px] px-1.5 py-0.5 rounded font-bold bg-amber-100 text-amber-800 border border-amber-300">
+              <i class="fa-solid fa-circle-notch fa-spin mr-0.5"></i> Mencari...
+            </span>
+          </div>
+          <span id="md-visit-geo-display" class="text-[10px] text-slate-500 block truncate mt-0.5">Mencari titik koordinat GPS lokasi visit...</span>
+        </div>
+        <button type="button" onclick="refreshMdVisitGeolocation()" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white rounded-lg text-xs font-semibold shrink-0 transition shadow-xs">
+          <i class="fa-solid fa-location-crosshairs mr-1"></i> Refresh
+        </button>
+      </div>
+
+      <!-- Selfie Bukti Kunjungan (Hanya Take Picture Kamera Langsung, Dilarang Gallery) -->
+      <div>
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">
+          Selfie Bukti Kunjungan <span class="text-red-500">* (Wajib Kamera Langsung • Tanpa Galeri)</span>
+        </label>
+        <div id="trigger-md-selfie-photo" onclick="openMdLiveCamera('selfie')" class="border-2 border-dashed border-indigo-300 bg-indigo-50/30 rounded-2xl p-4 text-center cursor-pointer hover:bg-indigo-50/70 transition">
+          <i class="fa-solid fa-camera text-2xl text-indigo-600 mb-1"></i>
+          <p class="text-xs text-slate-800 font-bold">Buka Kamera &amp; Ambil Selfie Kunjungan</p>
+          <p class="text-[10px] text-slate-500 mt-0.5">Terkunci khusus pengambilan foto langsung dari kamera perangkat</p>
+          <input type="file" id="file-md-selfie-camera-fallback" accept="image/*" capture="user" class="hidden" onchange="handleMdSelfieFallbackSelected(this)" />
+        </div>
+        <div id="md-selfie-preview-card" class="hidden mt-2 space-y-2">
+          <div class="relative rounded-2xl overflow-hidden border border-slate-300 bg-slate-900 shadow-sm flex items-center justify-center">
+            <img id="img-md-selfie-preview" src="" alt="Selfie Kunjungan MD" class="w-full h-48 object-cover" />
+            <div class="absolute bottom-2 left-2 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center">
+              <i class="fa-solid fa-camera mr-1 text-emerald-400"></i> Selfie Kamera Langsung Tersimpan
+            </div>
+          </div>
+          <div class="flex items-center justify-between px-1">
+            <span class="text-[11px] text-emerald-700 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i> Selfie Kunjungan Siap</span>
+            <button type="button" onclick="removeMdSelfiePhoto()" class="text-xs font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-lg border border-red-200 transition">
+              <i class="fa-solid fa-rotate-right mr-1 text-[10px]"></i> Ambil Ulang
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Submit Button -->
+    <button type="submit" id="btn-submit-visit-md" class="w-full py-3.5 bg-indigo-700 hover:bg-indigo-800 text-white font-bold rounded-2xl text-sm shadow-md flex items-center justify-center space-x-2 transition active:scale-[0.99]">
+      <i class="fa-solid fa-paper-plane"></i>
+      <span>Kirim Laporan Visit MD</span>
+    </button>
+  </form>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL POP-UP STATUS ASET / KONTRAK AKTIF (SEGMEN 5 MAINTAIN MD)           -->
+<!-- ========================================================================= -->
+<div id="modal-md-unit-status" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+    <div class="px-4 py-3 bg-slate-900 text-white flex justify-between items-center shrink-0">
+      <div class="min-w-0">
+        <div class="flex items-center space-x-2">
+          <h4 id="modal-md-unit-nopol" class="font-bold text-sm leading-tight truncate">-</h4>
+          <span id="modal-md-unit-fasilitas" class="text-[9px] px-1.5 py-0.5 rounded bg-white/15 text-indigo-200 font-mono font-bold">-</span>
+        </div>
+        <p id="modal-md-unit-desc" class="text-[11px] text-slate-300 truncate mt-0.5">-</p>
+      </div>
+      <button type="button" onclick="closeMdUnitStatusModal()" class="text-slate-400 hover:text-white p-1">
+        <i class="fa-solid fa-xmark text-lg"></i>
+      </button>
+    </div>
+
+    <div class="p-4 space-y-3 overflow-y-auto flex-1 text-xs">
+      <p class="text-[11px] text-slate-600 font-medium">Pilih informasi status aset aktif yang didapatkan untuk unit ini (bisa pilih lebih dari 1):</p>
+
+      <div class="grid grid-cols-1 gap-2">
+        <label class="flex items-center space-x-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50/50 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50 transition select-none">
+          <input type="checkbox" name="md_modal_unit_status" value="Ada Calon Pembeli" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+          <span class="font-bold text-slate-800">Ada Calon Pembeli</span>
+        </label>
+        <label class="flex items-center space-x-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50/50 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50 transition select-none">
+          <input type="checkbox" name="md_modal_unit_status" value="Proses Kredit" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+          <span class="font-bold text-slate-800">Proses Kredit</span>
+        </label>
+        <label class="flex items-center space-x-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50/50 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50 transition select-none">
+          <input type="checkbox" name="md_modal_unit_status" value="Sudah di DP" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+          <span class="font-bold text-slate-800">Sudah di DP</span>
+        </label>
+        <label class="flex items-center space-x-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50/50 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50 transition select-none">
+          <input type="checkbox" name="md_modal_unit_status" value="Plan Pelunasan" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+          <span class="font-bold text-slate-800">Plan Pelunasan</span>
+        </label>
+        <label class="flex items-center space-x-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50/50 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50 transition select-none">
+          <input type="checkbox" name="md_modal_unit_status" value="Plan Switch" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+          <span class="font-bold text-slate-800">Plan Switch</span>
+        </label>
+        <label class="flex items-center space-x-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50/50 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50 transition select-none">
+          <input type="checkbox" name="md_modal_unit_status" value="Plan Perpanjangan" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+          <span class="font-bold text-slate-800">Plan Perpanjangan</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="p-3 bg-slate-50 border-t border-slate-200 flex space-x-2 shrink-0">
+      <button type="button" onclick="clearCurrentMdUnitStatus()" class="px-3 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold rounded-xl text-xs transition">
+        Kosongkan
+      </button>
+      <button type="button" onclick="closeMdUnitStatusModal()" class="flex-1 py-2.5 bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition">
+        Batal
+      </button>
+      <button type="button" onclick="saveMdUnitStatusSelection()" class="flex-1 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white font-bold rounded-xl text-xs shadow transition">
+        Simpan Status
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL KAMERA LANGSUNG (ANTI-GALERI UNTUK SELFIE & TAKE PICTURE)           -->
+<!-- ========================================================================= -->
+<div id="modal-md-live-camera" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-[80] hidden flex flex-col items-center justify-between p-4">
+  <div class="w-full max-w-md flex items-center justify-between text-white">
+    <div class="flex items-center space-x-2">
+      <i class="fa-solid fa-camera text-emerald-400"></i>
+      <span id="md-live-camera-title" class="text-xs font-bold">Ambil Foto Kamera Langsung</span>
+    </div>
+    <button type="button" onclick="closeMdLiveCamera()" class="p-1.5 text-slate-300 hover:text-white rounded-lg">
+      <i class="fa-solid fa-xmark text-lg"></i>
+    </button>
+  </div>
+
+  <div class="w-full max-w-md flex-1 my-3 flex items-center justify-center overflow-hidden rounded-3xl bg-black border border-white/15 relative">
+    <video id="md-live-camera-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+    <canvas id="md-live-camera-canvas" class="hidden"></canvas>
+  </div>
+
+  <div class="w-full max-w-md flex items-center justify-between gap-3 pb-2">
+    <button type="button" onclick="closeMdLiveCamera()" class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition">
+      Batal
+    </button>
+    <button type="button" onclick="captureMdLiveCameraFrame()" class="w-16 h-16 rounded-full bg-white border-4 border-emerald-400 shadow-lg flex items-center justify-center text-slate-900 text-xl active:scale-90 transition" title="Jepret Foto">
+      <i class="fa-solid fa-camera"></i>
+    </button>
+    <button type="button" onclick="switchMdLiveCameraFacing()" class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition flex items-center space-x-1.5">
+      <i class="fa-solid fa-camera-rotate"></i>
+      <span>Putar</span>
+    </button>
+  </div>
+</div>

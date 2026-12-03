@@ -117,7 +117,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     badgeBg: "bg-purple-100 text-purple-800 border border-purple-200",
     desc: "Akses penuh seluruh modul operasional, presensi, persetujuan, support, ketentuan, SOP management, dan pengaturan sistem.",
     permissions: [
-      "priority", "assignment", "visit", "onboarding", "pipeline", "gps", "fac", "history", "laporan_activity", "cover_area_management",
+      "priority", "priority_md", "assignment", "visit", "visit_md", "onboarding", "pipeline", "gps", "fac", "history", "laporan_activity", "cover_area_management",
       "izin", "persetujuan", "attendance_summary", "rekap_tim", "slip_gaji", "personalia",
       "expense_claim", "internal_memo", "employee_loan", "helpdesk_support", "ketentuan",
       "sop_management", "organization_setting", "settings"
@@ -130,7 +130,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     badgeBg: "bg-blue-100 text-blue-800 border border-blue-200",
     desc: "Monitoring cabang, kelola prioritas, penugasan concern, persetujuan, ketentuan, dan layanan support karyawan.",
     permissions: [
-      "priority", "assignment", "visit", "onboarding", "pipeline", "gps", "history", "laporan_activity", "cover_area_management",
+      "priority", "priority_md", "assignment", "visit", "visit_md", "onboarding", "pipeline", "gps", "history", "laporan_activity", "cover_area_management",
       "izin", "persetujuan", "attendance_summary", "rekap_tim", "slip_gaji", "personalia",
       "expense_claim", "internal_memo", "employee_loan", "helpdesk_support", "ketentuan"
     ]
@@ -142,7 +142,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     badgeBg: "bg-cyan-100 text-cyan-800 border border-cyan-200",
     desc: "Monitoring dan operasional GPS armada dealer, laporan berkala FAC, ketentuan, dan support karyawan.",
     permissions: [
-      "priority", "assignment", "visit", "onboarding", "pipeline", "gps", "fac", "history",
+      "priority", "assignment", "visit", "pipeline", "gps", "fac", "history",
       "izin", "attendance_summary", "slip_gaji",
       "expense_claim", "internal_memo", "helpdesk_support", "ketentuan"
     ]
@@ -154,7 +154,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     badgeBg: "bg-emerald-100 text-emerald-800 border border-emerald-200",
     desc: "Eksekusi kunjungan lapangan, visit mitra berkala, onboarding calon mitra, presensi, ketentuan, dan klaim biaya.",
     permissions: [
-      "priority", "visit", "onboarding", "pipeline", "gps", "history",
+      "priority", "priority_md", "visit", "visit_md", "onboarding", "pipeline", "gps", "history",
       "izin", "attendance_summary", "slip_gaji",
       "expense_claim", "internal_memo", "helpdesk_support", "ketentuan"
     ]
@@ -165,7 +165,8 @@ const ALL_APP_MODULES = [
   // 1. Operasional Lapangan
   { key: "priority", title: "Priority FAC", desc: "Monitoring prioritas unit & mitra FAC", icon: "fa-triangle-exclamation", category: "Operasional Lapangan" },
   { key: "visit", title: "Form Visit FAC", desc: "Input kunjungan regular & unit OVD", icon: "fa-clipboard-check", category: "Operasional Lapangan" },
-  { key: "onboarding", title: "Calon Mitra", desc: "Input onboarding calon mitra baru", icon: "fa-user-plus", category: "Operasional Lapangan" },
+  { key: "priority_md", title: "Priority Visit MD", desc: "Monitoring prioritas kunjungan mitra MD", icon: "fa-bullseye", category: "Operasional Lapangan" },
+  { key: "visit_md", title: "Form Visit MD", desc: "Input visit Maintain & Onboarding MD", icon: "fa-briefcase", category: "Operasional Lapangan" },
   { key: "pipeline", title: "Pipeline", desc: "Progres pipeline & folder dokumen", icon: "fa-bars-progress", category: "Operasional Lapangan" },
   { key: "gps", title: "GPS Maintain", desc: "Pasang / ganti / cabut GPS", icon: "fa-satellite-dish", category: "Operasional Lapangan" },
   { key: "fac", title: "Report GPS", desc: "Monitoring sinyal GPS harian", icon: "fa-tower-broadcast", category: "Operasional Lapangan" },
@@ -259,13 +260,28 @@ function getPermissionsForRole(roleKey, userObj = null) {
   ).trim();
 
   // 0. Prioritaskan Hak Akses Terpusat Berbasis Jabatan (Digi Active Multi-App RBAC)
+  const enrichMdPerms = (permList, uObj) => {
+    const set = new Set(permList);
+    const jbt = String(uObj?.jabatan || uObj?.role || "").toLowerCase();
+    const isMdOrLeader = jbt.includes("marketing") || jbt.includes("md") || jbt.includes("business") || jbt.includes("branch manager") || jbt.includes("bm") || jbt.includes("area") || jbt.includes("admin") || jbt.includes("director") || jbt.includes("coo") || jbt.includes("ceo") || jbt.includes("gm");
+    if (set.has("onboarding") && isMdOrLeader) {
+      set.add("priority_md");
+      set.add("visit_md");
+    }
+    if (isMdOrLeader && (set.has("pipeline") || set.has("assignment"))) {
+      set.add("priority_md");
+      set.add("visit_md");
+    }
+    return Array.from(set);
+  };
+
   if (positionId && typeof ORG_POSITION_PERMS_DATA !== "undefined" && ORG_POSITION_PERMS_DATA[positionId]) {
     const posPerms = ORG_POSITION_PERMS_DATA[positionId] || [];
     const activePerms = posPerms
       .filter(p => p.startsWith("digi_active:") && p.endsWith(":view"))
       .map(p => p.replace("digi_active:", "").replace(":view", ""));
     if (activePerms.length > 0) {
-      return activePerms;
+      return enrichMdPerms(activePerms, userObj);
     }
   }
 
@@ -275,7 +291,7 @@ function getPermissionsForRole(roleKey, userObj = null) {
       .filter(p => typeof p === "string" && p.startsWith("digi_active:") && p.endsWith(":view"))
       .map(p => p.replace("digi_active:", "").replace(":view", ""));
     if (activePerms.length > 0) {
-      return activePerms;
+      return enrichMdPerms(activePerms, userObj);
     }
   }
 
@@ -360,17 +376,28 @@ let APP_STATE = {
 let MASTER_DEALER_PRIORITY_DATA = [];
 let FAC_GPS_MONITORING_DATA = [];
 let ACTIVE_USER_COVER_AREAS = [];
+let ACTIVE_USER_FAC_COVER_AREAS = [];
+let ACTIVE_USER_MD_COVER_AREAS = [];
 
-// Helper filter mitra berbasis dual-approach cover area (identik dengan filter di priority visit)
-function getCoveredDealersForUser(dealers = MASTER_DEALER_PRIORITY_DATA, user = CURRENT_USER) {
+// Helper filter mitra berbasis dual-approach cover area (mendukung pemisahan FAC vs MD)
+function getCoveredDealersForUser(dealers = MASTER_DEALER_PRIORITY_DATA, user = CURRENT_USER, divisionMode = "AUTO") {
   const list = Array.isArray(dealers) ? dealers : [];
   if (!user) return list;
 
-  // 1. Pendekatan 1 (Filter by Cover Area): Jika user memiliki ACTIVE_USER_COVER_AREAS terisi,
+  let targetAreas = ACTIVE_USER_COVER_AREAS;
+  if (user === CURRENT_USER) {
+    if (divisionMode === "FAC") {
+      targetAreas = ACTIVE_USER_FAC_COVER_AREAS;
+    } else if (divisionMode === "MD") {
+      targetAreas = ACTIVE_USER_MD_COVER_AREAS;
+    }
+  }
+
+  // 1. Pendekatan 1 (Filter by Cover Area): Jika user memiliki cover area divisi terkait,
   //    cocokkan cover_area_id atau nama area_cover mitra
-  if (user === CURRENT_USER && Array.isArray(ACTIVE_USER_COVER_AREAS) && ACTIVE_USER_COVER_AREAS.length > 0) {
-    const userAreaIds = new Set(ACTIVE_USER_COVER_AREAS.map(a => a.id_area).filter(Boolean));
-    const userAreaNames = new Set(ACTIVE_USER_COVER_AREAS.map(a => String(a.nama_area || "").trim().toLowerCase()).filter(Boolean));
+  if (user === CURRENT_USER && Array.isArray(targetAreas) && targetAreas.length > 0) {
+    const userAreaIds = new Set(targetAreas.map(a => a.id_area).filter(Boolean));
+    const userAreaNames = new Set(targetAreas.map(a => String(a.nama_area || "").trim().toLowerCase()).filter(Boolean));
     return list.filter(d => {
       if (d.cover_area_id && userAreaIds.has(d.cover_area_id)) return true;
       if (d.area_cover && userAreaNames.has(String(d.area_cover).trim().toLowerCase())) return true;
@@ -378,20 +405,26 @@ function getCoveredDealersForUser(dealers = MASTER_DEALER_PRIORITY_DATA, user = 
     });
   }
 
-  // 2. Pendekatan 2 (Fallback Hierarchy): Jika ACTIVE_USER_COVER_AREAS kosong,
-  //    fallback ke verifikasi area_cover teks atau cabang pengguna
-  return list.filter(d => isDealerInUserCoverArea(d, user));
+  // 2. Pendekatan 2 (Fallback Hierarchy): Jika targetAreas kosong,
+  //    fallback ke verifikasi area_cover teks atau cabang/area/HO pengguna (tanpa terblokir cover area divisi lain)
+  return list.filter(d => isDealerInUserCoverArea(d, user, divisionMode));
 }
 
 // Helper verifikasi cakupan wilayah (cover area) mitra vs PIC pengguna (berlaku untuk seluruh role)
-function isDealerInUserCoverArea(dealer, user = CURRENT_USER) {
+function isDealerInUserCoverArea(dealer, user = CURRENT_USER, divisionMode = "AUTO") {
   if (!dealer) return false;
   if (!user) return true;
 
+  let targetAreas = ACTIVE_USER_COVER_AREAS;
+  if (user === CURRENT_USER) {
+    if (divisionMode === "FAC") targetAreas = ACTIVE_USER_FAC_COVER_AREAS;
+    else if (divisionMode === "MD") targetAreas = ACTIVE_USER_MD_COVER_AREAS;
+  }
+
   // 0. DUAL-APPROACH PENGECEKAN COVER AREA AKTIF (m_cover_area):
-  if (user === CURRENT_USER && Array.isArray(ACTIVE_USER_COVER_AREAS) && ACTIVE_USER_COVER_AREAS.length > 0) {
-    const userAreaIds = new Set(ACTIVE_USER_COVER_AREAS.map(a => a.id_area).filter(Boolean));
-    const userAreaNames = new Set(ACTIVE_USER_COVER_AREAS.map(a => String(a.nama_area || "").trim().toLowerCase()).filter(Boolean));
+  if (user === CURRENT_USER && Array.isArray(targetAreas) && targetAreas.length > 0) {
+    const userAreaIds = new Set(targetAreas.map(a => a.id_area).filter(Boolean));
+    const userAreaNames = new Set(targetAreas.map(a => String(a.nama_area || "").trim().toLowerCase()).filter(Boolean));
     if (dealer.cover_area_id && userAreaIds.has(dealer.cover_area_id)) return true;
     if (dealer.area_cover && userAreaNames.has(String(dealer.area_cover).trim().toLowerCase())) return true;
     return false;
@@ -564,12 +597,176 @@ const STATUS_MAP = {
 // =========================================================================
 // SUPABASE STORAGE & DATABASE SERVICE HELPER
 // =========================================================================
+// =========================================================================
+// SYSTEM ACTIVITY & FAILURE LOGGER (sys_activity_log + Offline Queue)
+// =========================================================================
+const SYSTEM_LOG_QUEUE_KEY = "digiasha_sys_activity_log_queue_v1";
+const SYSTEM_LOG_MAX_QUEUE = 100;
+
+const SystemLogger = (() => {
+  let _tableUnavailable = false;
+  let _isFlushing = false;
+
+  function createTraceId(prefix = "TRC") {
+    return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+  }
+
+  function getDeviceInfo() {
+    try {
+      const ua = navigator.userAgent || "unknown";
+      const online = typeof navigator.onLine === "boolean" ? (navigator.onLine ? "online" : "offline") : "unknown";
+      const screenStr = (typeof window !== "undefined" && window.screen) ? `${window.screen.width}x${window.screen.height}` : "";
+      return `${ua.slice(0, 220)} | net=${online}${screenStr ? ` | scr=${screenStr}` : ""}`;
+    } catch (e) {
+      return "unknown";
+    }
+  }
+
+  function sanitizeMeta(meta) {
+    if (!meta || typeof meta !== "object") return {};
+    const out = {};
+    try {
+      Object.keys(meta).forEach((k) => {
+        const v = meta[k];
+        if (v === undefined) return;
+        if (typeof v === "string" && (v.startsWith("data:image/") || v.startsWith("data:video/") || v.length > 500)) {
+          out[k] = `[string len=${v.length}]`;
+        } else {
+          out[k] = v;
+        }
+      });
+    } catch (e) { }
+    return out;
+  }
+
+  function buildRecord(entry = {}) {
+    const userObj = entry.user || (typeof CURRENT_USER !== "undefined" ? CURRENT_USER : null);
+    return {
+      trace_id: entry.traceId || null,
+      nip: entry.nip || userObj?.nip || null,
+      user_name: entry.userName || userObj?.nama || userObj?.name || null,
+      role: entry.role || userObj?.role || userObj?.jabatan || null,
+      module: String(entry.module || "SYSTEM").toUpperCase(),
+      action: String(entry.action || "EVENT").toUpperCase(),
+      step_name: entry.stepName ? String(entry.stepName).toUpperCase() : null,
+      status: String(entry.status || "INFO").toUpperCase(),
+      entity_id: entry.entityId ? String(entry.entityId) : null,
+      duration_ms: (typeof entry.durationMs === "number" && !isNaN(entry.durationMs)) ? Math.max(0, Math.round(entry.durationMs)) : null,
+      error_code: entry.errorCode ? String(entry.errorCode).slice(0, 100) : null,
+      error_message: entry.errorMessage ? String(entry.errorMessage).slice(0, 1000) : null,
+      meta: sanitizeMeta(entry.meta),
+      device_info: getDeviceInfo()
+    };
+  }
+
+  function enqueueOffline(record) {
+    try {
+      const raw = localStorage.getItem(SYSTEM_LOG_QUEUE_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      list.push({ ...record, _queued_at: new Date().toISOString() });
+      if (list.length > SYSTEM_LOG_MAX_QUEUE) {
+        list.splice(0, list.length - SYSTEM_LOG_MAX_QUEUE);
+      }
+      localStorage.setItem(SYSTEM_LOG_QUEUE_KEY, JSON.stringify(list));
+    } catch (e) { }
+  }
+
+  async function flushOfflineQueue() {
+    if (_isFlushing || _tableUnavailable || !supabaseClient) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    _isFlushing = true;
+    try {
+      const raw = localStorage.getItem(SYSTEM_LOG_QUEUE_KEY);
+      if (!raw) return;
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list) || list.length === 0) return;
+
+      const payload = list.map(({ _queued_at, ...rec }) => ({
+        ...rec,
+        meta: { ...(rec.meta || {}), queued_at: _queued_at }
+      }));
+
+      const { error } = await supabaseClient.from("sys_activity_log").insert(payload);
+      if (!error) {
+        localStorage.removeItem(SYSTEM_LOG_QUEUE_KEY);
+      } else if (String(error.message || "").includes("sys_activity_log") && String(error.code || "") === "42P01") {
+        _tableUnavailable = true;
+      }
+    } catch (e) {
+    } finally {
+      _isFlushing = false;
+    }
+  }
+
+  async function log(entry = {}) {
+    const record = buildRecord(entry);
+    if (_tableUnavailable) return;
+
+    if (!supabaseClient || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      enqueueOffline(record);
+      return;
+    }
+
+    try {
+      const { error } = await supabaseClient.from("sys_activity_log").insert([record]);
+      if (error) {
+        const errMsg = String(error.message || "");
+        if (error.code === "42P01" || errMsg.includes("Could not find the table 'public.sys_activity_log'")) {
+          _tableUnavailable = true;
+          return;
+        }
+        enqueueOffline(record);
+      }
+    } catch (e) {
+      enqueueOffline(record);
+    }
+  }
+
+  // Auto-flush queue ketika jaringan kembali online & tangkap global JS error
+  if (typeof window !== "undefined") {
+    window.addEventListener("online", () => {
+      flushOfflineQueue();
+    });
+    window.addEventListener("error", (ev) => {
+      log({
+        module: "SYSTEM",
+        action: "GLOBAL_JS_ERROR",
+        stepName: "WINDOW_ERROR",
+        status: "FAILED",
+        errorMessage: ev?.message || "Uncaught window error",
+        meta: {
+          filename: ev?.filename || null,
+          lineno: ev?.lineno || null,
+          colno: ev?.colno || null
+        }
+      });
+    });
+    window.addEventListener("unhandledrejection", (ev) => {
+      const reason = ev?.reason;
+      log({
+        module: "SYSTEM",
+        action: "UNHANDLED_REJECTION",
+        stepName: "PROMISE_REJECTION",
+        status: "FAILED",
+        errorCode: reason?.code || null,
+        errorMessage: reason?.message || String(reason || "Unhandled promise rejection")
+      });
+    });
+  }
+
+  return { createTraceId, log, flushOfflineQueue };
+})();
+
 function base64ToBlob(base64Data) {
   if (!base64Data || typeof base64Data !== "string") return null;
-  const parts = base64Data.split(';base64,');
+  const trimmed = base64Data.trim();
+  if (!trimmed || trimmed === "data:," || trimmed.length < 24) return null;
+  const parts = trimmed.split(';base64,');
+  if (parts.length < 2 || !parts[1]) return null;
   const contentType = (parts[0] && parts[0].split(':')[1]) ? parts[0].split(':')[1] : 'image/jpeg';
-  const raw = window.atob(parts[1] || parts[0]);
+  const raw = window.atob(parts[1]);
   const rawLength = raw.length;
+  if (rawLength === 0) return null;
   const uInt8Array = new Uint8Array(rawLength);
   for (let i = 0; i < rawLength; ++i) {
     uInt8Array[i] = raw.charCodeAt(i);
@@ -603,37 +800,136 @@ function readFileAsBase64(file) {
   });
 }
 
-async function uploadToSupabaseStorage(base64Data, folder, prefix = "IMG") {
-  if (!base64Data || !supabaseClient) return "";
-  try {
-    const blob = base64ToBlob(base64Data);
-    if (!blob) return "";
-    const ext = getExtensionFromMime(blob.type);
-    const timestamp = new Date().toISOString().replace(/[^0-9]/g, '').substring(0, 14);
-    const random = Math.floor(Math.random() * 10000);
-    const filePath = `${folder}/${prefix}-${timestamp}-${random}.${ext}`;
+async function uploadToSupabaseStorage(base64Data, folder, prefix = "IMG", options = {}) {
+  const {
+    required = false,
+    maxRetries = 3,
+    traceId = null,
+    module = "STORAGE",
+    entityId = null,
+    label = prefix
+  } = options || {};
 
-    const { data, error } = await supabaseClient.storage
-      .from(CONFIG.MEDIA_BUCKET || "digiasha-media")
-      .upload(filePath, blob, {
-        contentType: blob.type || "image/jpeg",
-        upsert: true
-      });
-
-    if (error) {
-      console.warn("Storage upload warning:", error);
-      return "";
+  if (!base64Data) {
+    if (required) {
+      throw new Error(`Media wajib (${label}) tidak ditemukan atau kosong.`);
     }
-
-    const { data: publicUrlData } = supabaseClient.storage
-      .from(CONFIG.MEDIA_BUCKET || "digiasha-media")
-      .getPublicUrl(filePath);
-
-    return publicUrlData?.publicUrl || "";
-  } catch (err) {
-    console.error("Storage upload exception:", err);
     return "";
   }
+  if (!supabaseClient) {
+    if (required) {
+      throw new Error("Koneksi penyimpanan (Supabase Client) belum siap.");
+    }
+    return "";
+  }
+
+  let blob = null;
+  try {
+    blob = base64ToBlob(base64Data);
+  } catch (convErr) {
+    SystemLogger.log({
+      traceId,
+      module,
+      action: "UPLOAD_MEDIA",
+      stepName: "DECODE_BASE64",
+      status: "FAILED",
+      entityId,
+      errorMessage: convErr.message || "Gagal konversi base64 ke Blob",
+      meta: { folder, label, rawLen: String(base64Data).length }
+    });
+    if (required) {
+      throw new Error(`Format foto (${label}) rusak atau gagal dibaca. Silakan ambil ulang foto.`);
+    }
+    return "";
+  }
+
+  if (!blob || blob.size === 0) {
+    SystemLogger.log({
+      traceId,
+      module,
+      action: "UPLOAD_MEDIA",
+      stepName: "VALIDATE_BLOB",
+      status: "FAILED",
+      entityId,
+      errorMessage: "Blob hasil konversi kosong (0 byte)",
+      meta: { folder, label }
+    });
+    if (required) {
+      throw new Error(`File foto (${label}) kosong/korup. Silakan ambil ulang foto.`);
+    }
+    return "";
+  }
+
+  const ext = getExtensionFromMime(blob.type);
+  const safePrefix = String(prefix || "IMG").replace(/[^a-zA-Z0-9_-]/g, "");
+  const timestamp = new Date().toISOString().replace(/[^0-9]/g, '').substring(0, 14);
+  const random = Math.floor(Math.random() * 10000);
+  const filePath = `${folder}/${safePrefix}-${timestamp}-${random}.${ext}`;
+
+  let lastError = null;
+  const startAll = Date.now();
+
+  for (let attempt = 1; attempt <= Math.max(1, maxRetries); attempt++) {
+    try {
+      const { error } = await supabaseClient.storage
+        .from(CONFIG.MEDIA_BUCKET || "digiasha-media")
+        .upload(filePath, blob, {
+          contentType: blob.type || "image/jpeg",
+          upsert: true
+        });
+
+      if (error) {
+        throw error;
+      }
+
+      const { data: publicUrlData } = supabaseClient.storage
+        .from(CONFIG.MEDIA_BUCKET || "digiasha-media")
+        .getPublicUrl(filePath);
+
+      const publicUrl = publicUrlData?.publicUrl || "";
+      if (!publicUrl) {
+        throw new Error("Public URL media kosong setelah upload.");
+      }
+
+      if (attempt > 1) {
+        SystemLogger.log({
+          traceId,
+          module,
+          action: "UPLOAD_MEDIA",
+          stepName: "UPLOAD_RETRY_SUCCESS",
+          status: "SUCCESS",
+          entityId,
+          durationMs: Date.now() - startAll,
+          meta: { folder, label, attempt, sizeBytes: blob.size, ext }
+        });
+      }
+      return publicUrl;
+    } catch (err) {
+      lastError = err;
+      console.warn(`[uploadToSupabaseStorage] Attempt ${attempt}/${maxRetries} gagal (${label}):`, err);
+      if (attempt < maxRetries) {
+        await new Promise(r => setTimeout(r, 800 * attempt));
+      }
+    }
+  }
+
+  SystemLogger.log({
+    traceId,
+    module,
+    action: "UPLOAD_MEDIA",
+    stepName: "UPLOAD_FAILED",
+    status: "FAILED",
+    entityId,
+    durationMs: Date.now() - startAll,
+    errorCode: lastError?.statusCode || lastError?.code || "UPLOAD_ERR",
+    errorMessage: lastError?.message || String(lastError || "Gagal mengunggah media"),
+    meta: { folder, label, maxRetries, sizeBytes: blob.size, ext, required }
+  });
+
+  if (required) {
+    throw new Error(`Gagal mengunggah ${label} setelah ${maxRetries}x percobaan (${lastError?.message || "gangguan jaringan"}). Silakan periksa sinyal dan coba kirim ulang.`);
+  }
+  return "";
 }
 
 async function supabaseLogin(identifier, password) {
@@ -674,6 +970,15 @@ async function supabaseLogin(identifier, password) {
 
   if (authError || !authData.user) {
     console.error("Login Error:", authError);
+    SystemLogger.log({
+      module: "AUTH",
+      action: "LOGIN",
+      stepName: "SIGN_IN",
+      status: "FAILED",
+      entityId: idTrim,
+      errorCode: authError?.status || authError?.code || "AUTH_ERR",
+      errorMessage: authError?.message || "Invalid credentials"
+    });
     return { success: false, message: "Email/NIP atau kata sandi yang Anda masukkan belum sesuai. Silakan periksa kembali." };
   }
 
@@ -723,6 +1028,19 @@ async function supabaseLogin(identifier, password) {
   const unitName = emp.hr_organization_units?.nama_unit || "Pusat";
   const unitId = emp.location_id || emp.hr_organization_units?.id_unit || "";
   const tipeUnit = emp.hr_organization_units?.tipe_unit || "";
+
+  SystemLogger.log({
+    nip: emp.nip,
+    userName: emp.name,
+    role: jabatanName,
+    module: "AUTH",
+    action: "LOGIN",
+    stepName: "COMPLETE",
+    status: "SUCCESS",
+    entityId: emp.nip,
+    meta: { cabang: unitName }
+  });
+  SystemLogger.flushOfflineQueue();
 
   return {
     success: true,
@@ -790,6 +1108,7 @@ async function supabaseGetMasterData() {
           instruksi: a.action_reason,
           status: a.is_fu ? "RESOLVED" : "OPEN",
           source: a.source,
+          target_division: a.target_division || "FAC",
           created_at: a.created_at,
           assigned_by: a.assigned_by
         };
@@ -842,6 +1161,20 @@ async function supabaseGetMasterData() {
       obsoleteDealersToClean.push(d.dealer_id || d.dealer_name);
     }
 
+    // Perhitungan Aging Visit MD secara independen dari FAC
+    let agingMd = (d.aging_visit_md !== undefined && d.aging_visit_md !== null) ? Number(d.aging_visit_md) : null;
+    if (d.last_visit_md_date) {
+      const diffMdMs = now.getTime() - new Date(d.last_visit_md_date).getTime();
+      agingMd = Math.max(0, Math.floor(diffMdMs / (1000 * 60 * 60 * 24)));
+    } else if (agingMd === null) {
+      if (d.tanggal_kerjasama) {
+        const diffMdMs = now.getTime() - new Date(d.tanggal_kerjasama).getTime();
+        agingMd = Math.max(0, Math.floor(diffMdMs / (1000 * 60 * 60 * 24)));
+      } else {
+        agingMd = 30;
+      }
+    }
+
     return {
       dealer_id: d.dealer_id,
       dealer_name: d.dealer_name,
@@ -858,6 +1191,11 @@ async function supabaseGetMasterData() {
       priority_level: pLevel,
       priority_score: pScore,
       priority_reason: pReason,
+      last_visit_md_date: d.last_visit_md_date || null,
+      aging_visit_md: agingMd,
+      priority_md_level: d.priority_md_level || "Normal",
+      priority_md_score: d.priority_md_score || 0,
+      priority_md_reason: d.priority_md_reason || "Normal",
       onb_rumah_validated: d.onb_rumah_validated,
       onb_showroom_validated: d.onb_showroom_validated
     };
@@ -967,23 +1305,111 @@ async function supabaseGetMasterData() {
 async function supabaseSubmitVisit(data) {
   if (!supabaseClient) throw new Error("Supabase Client belum terinisialisasi");
 
-  const visitId = `VST-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const startAll = Date.now();
+  const traceId = data.traceId || SystemLogger.createTraceId("VST");
+  const visitId = data.visit_id || `VST-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const notifyProgress = typeof data.onProgress === "function" ? data.onProgress : () => {};
+  const unitList = Array.isArray(data.unit_check_list) ? data.unit_check_list : [];
+
+  SystemLogger.log({
+    traceId,
+    user: data.currentUser,
+    module: "VISIT_FAC",
+    action: "SUBMIT_VISIT",
+    stepName: "STARTED",
+    status: "STARTED",
+    entityId: visitId,
+    meta: {
+      dealer_id: data.dealer_id || null,
+      dealer_name: data.dealer_name || null,
+      lokasi: data.lokasi || null,
+      bertemu_owner: data.bertemu_owner || null,
+      total_unit: unitList.length,
+      stock_media_count: Array.isArray(data.stock_media_list) ? data.stock_media_list.length : 0
+    }
+  });
+
+  // 0. PRE-FLIGHT GUARD: Tolak unit yang belum dicentang atau wajib foto tapi kosong
+  for (let i = 0; i < unitList.length; i++) {
+    const u = unitList[i];
+    if (!u || u.is_checked === false) {
+      const msg = `Unit ${u?.nopol || u?.no_fasilitas || ("#" + (i + 1))} belum diperiksa checklist-nya. Mohon periksa semua unit terlebih dahulu.`;
+      SystemLogger.log({
+        traceId,
+        user: data.currentUser,
+        module: "VISIT_FAC",
+        action: "SUBMIT_VISIT",
+        stepName: "PREFLIGHT_GUARD",
+        status: "FAILED",
+        entityId: visitId,
+        errorCode: "UNCHECKED_UNIT",
+        errorMessage: msg,
+        meta: { index: i, no_fasilitas: u?.no_fasilitas || null, nopol: u?.nopol || null }
+      });
+      throw new Error(msg);
+    }
+    const tLower = String(u.terlihat || "").trim().toLowerCase();
+    const isTerlihat = (u.terlihat === "Ya" || tLower === "ya" || (tLower.includes("terlihat") && !tLower.includes("tidak")));
+    if (isTerlihat && !u.foto_unit) {
+      const msg = `Foto fisik untuk unit ${u.nopol || u.no_fasilitas || ("#" + (i + 1))} tidak ditemukan. Mohon ambil ulang foto unit tersebut.`;
+      SystemLogger.log({
+        traceId,
+        user: data.currentUser,
+        module: "VISIT_FAC",
+        action: "SUBMIT_VISIT",
+        stepName: "PREFLIGHT_GUARD",
+        status: "FAILED",
+        entityId: visitId,
+        errorCode: "MISSING_UNIT_PHOTO",
+        errorMessage: msg,
+        meta: { index: i, no_fasilitas: u.no_fasilitas || null, nopol: u.nopol || null }
+      });
+      throw new Error(msg);
+    }
+  }
+
+  // 1. UPLOAD SELURUH MEDIA KE STORAGE TERLEBIH DAHULU (SEBELUM TULIS DATABASE)
+  notifyProgress("Mengunggah foto selfie kunjungan...");
+  const tShowroom = Date.now();
   const showroomPhotoUrl = data.showroom_photo_base64
-    ? await uploadToSupabaseStorage(data.showroom_photo_base64, "visits", `VST-${data.currentUser?.nip || 'PIC'}`)
+    ? await uploadToSupabaseStorage(data.showroom_photo_base64, "visits", `VST-${data.currentUser?.nip || 'PIC'}`, {
+        required: true,
+        maxRetries: 3,
+        traceId,
+        module: "VISIT_FAC",
+        entityId: visitId,
+        label: "Foto Selfie Kunjungan"
+      })
     : "";
+  SystemLogger.log({
+    traceId,
+    user: data.currentUser,
+    module: "VISIT_FAC",
+    action: "SUBMIT_VISIT",
+    stepName: "UPLOAD_SHOWROOM_PHOTO",
+    status: "SUCCESS",
+    entityId: visitId,
+    durationMs: Date.now() - tShowroom,
+    meta: { uploaded: Boolean(showroomPhotoUrl) }
+  });
 
   // Upload foto domisili (Validasi Onboarding New Mitra) jika ada
   let onbDomisiliPhotoUrl = "";
   if (data.validasi_onboarding && data.validasi_onboarding.domisili_photo_base64) {
-    try {
-      onbDomisiliPhotoUrl = await uploadToSupabaseStorage(
-        data.validasi_onboarding.domisili_photo_base64,
-        "visits",
-        `VST-ONB-DOM-${data.currentUser?.nip || 'PIC'}`
-      );
-    } catch (e) {
-      console.warn("Gagal upload foto domisili onboarding:", e);
-    }
+    notifyProgress("Mengunggah foto domisili onboarding...");
+    onbDomisiliPhotoUrl = await uploadToSupabaseStorage(
+      data.validasi_onboarding.domisili_photo_base64,
+      "visits",
+      `VST-ONB-DOM-${data.currentUser?.nip || 'PIC'}`,
+      {
+        required: Boolean(data.validasi_onboarding.visit_rumah),
+        maxRetries: 3,
+        traceId,
+        module: "VISIT_FAC",
+        entityId: visitId,
+        label: "Foto Domisili Onboarding"
+      }
+    );
   }
 
   // Upload Foto / Video Stock Unit (Multi-Upload) jika ada
@@ -992,21 +1418,70 @@ async function supabaseSubmitVisit(data) {
     for (let mIdx = 0; mIdx < data.stock_media_list.length; mIdx++) {
       const mItem = data.stock_media_list[mIdx];
       if (mItem && mItem.dataUrl) {
-        try {
-          const mUrl = await uploadToSupabaseStorage(
-            mItem.dataUrl,
-            "visits",
-            `VST-STOCK-${mIdx + 1}-${data.currentUser?.nip || 'PIC'}`
-          );
-          if (mUrl) uploadedStockMediaUrls.push(mUrl);
-        } catch (e) {
-          console.warn("Gagal upload media stock unit:", e);
-        }
+        notifyProgress(`Mengunggah media stock (${mIdx + 1}/${data.stock_media_list.length})...`);
+        const mUrl = await uploadToSupabaseStorage(
+          mItem.dataUrl,
+          "visits",
+          `VST-STOCK-${mIdx + 1}-${data.currentUser?.nip || 'PIC'}`,
+          {
+            required: false,
+            maxRetries: 3,
+            traceId,
+            module: "VISIT_FAC",
+            entityId: visitId,
+            label: `Media Stock #${mIdx + 1}`
+          }
+        );
+        if (mUrl) uploadedStockMediaUrls.push(mUrl);
       }
     }
   }
 
-  // Gabungkan ringkasan Validasi Onboarding & Media Stock Unit ke catatan_visit agar tersimpan utuh di DB
+  // Upload Foto Unit Fasilitas (WAJIB sukses jika status terlihat = Ya)
+  const preparedUnits = [];
+  for (let i = 0; i < unitList.length; i++) {
+    const u = unitList[i];
+    const tLower = String(u.terlihat || "").trim().toLowerCase();
+    const isTerlihat = (u.terlihat === "Ya" || tLower === "ya" || (tLower.includes("terlihat") && !tLower.includes("tidak")));
+    let unitPhotoUrl = "";
+
+    if (u.foto_unit) {
+      notifyProgress(`Mengunggah foto unit ${i + 1}/${unitList.length} (${u.nopol || "Unit"})...`);
+      unitPhotoUrl = await uploadToSupabaseStorage(u.foto_unit, "units", `UNIT-${u.nopol}`, {
+        required: isTerlihat,
+        maxRetries: 3,
+        traceId,
+        module: "VISIT_FAC",
+        entityId: visitId,
+        label: `Foto Unit ${u.nopol || u.no_fasilitas || ("#" + (i + 1))}`
+      });
+    } else if (isTerlihat) {
+      throw new Error(`Foto fisik unit ${u.nopol || u.no_fasilitas} kosong. Silakan ambil ulang foto unit.`);
+    }
+
+    const unitDoneEval = evaluateUnitVisitDone(u, data.bertemu_owner);
+    preparedUnits.push({
+      check_id: `CHK-${Date.now()}-${i}`,
+      visit_id: visitId,
+      dealer_name: data.dealer_name,
+      no_fasilitas: u.no_fasilitas || "",
+      nopol: u.nopol,
+      unit_desc: u.unit,
+      status_keberadaan: u.terlihat,
+      kondisi_unit: u.gps_match || "Normal",
+      foto_unit_url: unitPhotoUrl,
+      catatan_unit: `Indikasi: ${u.indikasi || '-'}; Info: ${(u.info_unit || []).join(', ')}; Komitmen: ${u.komitmen || '-'}${u.tgl_komitmen ? ' (' + u.tgl_komitmen + ')' : ''}; Plan OVD: ${u.ovd_plan || '-'}`,
+      indikasi_unit: u.indikasi || null,
+      info_status_fasilitas: Array.isArray(u.info_unit) ? u.info_unit : [],
+      komitmen_pembayaran: u.komitmen || "Tidak Ada",
+      tanggal_komitmen: u.tgl_komitmen ? u.tgl_komitmen : null,
+      ovd_plan: u.ovd_plan || null,
+      is_checked: true,
+      is_done: Boolean(unitDoneEval.isDone)
+    });
+  }
+
+  // Gabungkan ringkasan Validasi Onboarding & Media Stock Unit ke catatan_visit untuk fallback legacy
   const extraNotes = [];
   if (data.validasi_onboarding) {
     const vo = data.validasi_onboarding;
@@ -1041,7 +1516,7 @@ async function supabaseSubmitVisit(data) {
     issue_digi: data.issue_digi,
     issue_internal: data.issue_internal,
     issue_komp: data.issue_komp,
-    total_unit: Array.isArray(data.unit_check_list) ? data.unit_check_list.length : 0,
+    total_unit: preparedUnits.length,
     catatan_visit: data.catatan_visit || "-",
     tindak_lanjut_concern: data.tindak_lanjut_concern,
     lat: data.lat,
@@ -1065,88 +1540,185 @@ async function supabaseSubmitVisit(data) {
     stock_media_urls: uploadedStockMediaUrls
   };
 
+  const isMitraGroup1Done = isMitraGroup1DoneByVisit(data.lokasi, data.bertemu_owner);
+  const isNewMitraContext = Boolean(data.validasi_onboarding || data.is_new_mitra);
+  const onbRumahDoneInit = Boolean(data.validasi_onboarding?.prev_rumah_validated || data.validasi_onboarding?.visit_rumah);
+  const onbShowroomDoneInit = Boolean(data.validasi_onboarding?.prev_showroom_validated || data.validasi_onboarding?.visit_showroom);
+
+  // 2. COMMIT ATOMIK KE DATABASE VIA RPC submit_visit_atomic
+  notifyProgress("Menyimpan laporan & sinkronisasi prioritas...");
+  const tDb = Date.now();
+  const { data: rpcResult, error: rpcErr } = await supabaseClient.rpc("submit_visit_atomic", {
+    p_visit: extendedVisitRow,
+    p_units: preparedUnits,
+    p_dealer_eval: {
+      dealer_id: data.dealer_id || null,
+      is_new_mitra: isNewMitraContext,
+      is_mitra_group1_done: isMitraGroup1Done,
+      onb_rumah_done: onbRumahDoneInit,
+      onb_showroom_done: onbShowroomDoneInit
+    }
+  });
+
+  if (!rpcErr && rpcResult && rpcResult.success) {
+    SystemLogger.log({
+      traceId,
+      user: data.currentUser,
+      module: "VISIT_FAC",
+      action: "SUBMIT_VISIT",
+      stepName: "RPC_COMMIT_DB",
+      status: "SUCCESS",
+      entityId: visitId,
+      durationMs: Date.now() - tDb,
+      meta: {
+        atomic: true,
+        already_exists: Boolean(rpcResult.already_exists),
+        units_inserted: rpcResult.units_inserted || 0,
+        units_updated: rpcResult.units_updated || 0,
+        total_duration_ms: Date.now() - startAll
+      }
+    });
+    return { success: true, visitId, traceId, atomic: true, result: rpcResult };
+  }
+
+  // Jika RPC gagal BUKAN karena fungsi belum dibuat, langsung gagalkan transaksi!
+  const rpcErrMsg = String(rpcErr?.message || "");
+  const isRpcMissing = Boolean(
+    rpcErr && (
+      rpcErr.code === "42883" ||
+      rpcErr.code === "PGRST202" ||
+      rpcErrMsg.includes("submit_visit_atomic")
+    )
+  );
+
+  if (rpcErr && !isRpcMissing) {
+    SystemLogger.log({
+      traceId,
+      user: data.currentUser,
+      module: "VISIT_FAC",
+      action: "SUBMIT_VISIT",
+      stepName: "RPC_COMMIT_DB",
+      status: "FAILED",
+      entityId: visitId,
+      durationMs: Date.now() - tDb,
+      errorCode: rpcErr.code || "RPC_ERR",
+      errorMessage: rpcErrMsg
+    });
+    throw new Error(`Gagal menyimpan laporan ke database: ${rpcErrMsg}`);
+  }
+
+  // 3. FALLBACK LEGACY (Hanya jika migrasi 42_atomic_visit_and_activity_log.sql belum dijalankan)
+  //    Dengan strict error check di setiap operasi database!
+  SystemLogger.log({
+    traceId,
+    user: data.currentUser,
+    module: "VISIT_FAC",
+    action: "SUBMIT_VISIT",
+    stepName: "FALLBACK_LEGACY_COMMIT",
+    status: "WARNING",
+    entityId: visitId,
+    errorCode: rpcErr?.code || "RPC_MISSING",
+    errorMessage: "RPC submit_visit_atomic belum tersedia, menggunakan fallback tervalidasi."
+  });
+
   const { error: visitInsertErr } = await supabaseClient
     .from("tr_laporan_visit")
     .insert([extendedVisitRow]);
 
   if (visitInsertErr) {
     console.warn("Fallback insert tr_laporan_visit (pastikan 28_update_visit_tables_columns.sql sudah dijalankan):", visitInsertErr.message);
-    await supabaseClient.from("tr_laporan_visit").insert([{
+    const { error: baseInsertErr } = await supabaseClient.from("tr_laporan_visit").insert([{
       ...baseVisitRow,
       catatan_visit: finalCatatanVisit
     }]);
+    if (baseInsertErr) {
+      SystemLogger.log({
+        traceId,
+        user: data.currentUser,
+        module: "VISIT_FAC",
+        action: "SUBMIT_VISIT",
+        stepName: "INSERT_TR_LAPORAN_VISIT",
+        status: "FAILED",
+        entityId: visitId,
+        errorCode: baseInsertErr.code || "DB_ERR",
+        errorMessage: baseInsertErr.message
+      });
+      throw new Error(`Gagal menyimpan header kunjungan: ${baseInsertErr.message}`);
+    }
   }
 
-  if (Array.isArray(data.unit_check_list) && data.unit_check_list.length > 0) {
-    const checkedRowsExtended = [];
-    const checkedRowsBase = [];
-    for (let i = 0; i < data.unit_check_list.length; i++) {
-      const u = data.unit_check_list[i];
-      let unitPhotoUrl = "";
-      if (u.foto_unit) {
-        unitPhotoUrl = await uploadToSupabaseStorage(u.foto_unit, "units", `UNIT-${u.nopol}`);
-      }
-      const baseUnitRow = {
-        check_id: `CHK-${Date.now()}-${i}`,
-        visit_id: visitId,
-        dealer_name: data.dealer_name,
-        no_fasilitas: u.no_fasilitas || "",
-        nopol: u.nopol,
-        unit_desc: u.unit,
-        status_keberadaan: u.terlihat,
-        kondisi_unit: u.gps_match || "Normal",
-        foto_unit_url: unitPhotoUrl,
-        catatan_unit: `Indikasi: ${u.indikasi || '-'}; Info: ${(u.info_unit || []).join(', ')}; Komitmen: ${u.komitmen || '-'}${u.tgl_komitmen ? ' (' + u.tgl_komitmen + ')' : ''}; Plan OVD: ${u.ovd_plan || '-'}`
-      };
-      checkedRowsBase.push(baseUnitRow);
-      checkedRowsExtended.push({
-        ...baseUnitRow,
-        indikasi_unit: u.indikasi || null,
-        info_status_fasilitas: Array.isArray(u.info_unit) ? u.info_unit : [],
-        komitmen_pembayaran: u.komitmen || "Tidak Ada",
-        tanggal_komitmen: u.tgl_komitmen ? u.tgl_komitmen : null,
-        ovd_plan: u.ovd_plan || null
-      });
+  const todayWib = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
-      const unitDoneEval = evaluateUnitVisitDone(u, data.bertemu_owner);
-      if (u.no_fasilitas && unitDoneEval.isDone) {
-        await supabaseClient.from("m_facility_unit")
+  if (preparedUnits.length > 0) {
+    const checkedRowsExtended = preparedUnits.map(({ is_checked, is_done, ...row }) => row);
+    const checkedRowsBase = preparedUnits.map(row => ({
+      check_id: row.check_id,
+      visit_id: row.visit_id,
+      dealer_name: row.dealer_name,
+      no_fasilitas: row.no_fasilitas,
+      nopol: row.nopol,
+      unit_desc: row.unit_desc,
+      status_keberadaan: row.status_keberadaan,
+      kondisi_unit: row.kondisi_unit,
+      foto_unit_url: row.foto_unit_url,
+      catatan_unit: row.catatan_unit
+    }));
+
+    const { error: unitInsertErr } = await supabaseClient
+      .from("tr_visit_unit_check")
+      .insert(checkedRowsExtended);
+    if (unitInsertErr) {
+      console.warn("Fallback insert tr_visit_unit_check:", unitInsertErr.message);
+      const { error: unitBaseErr } = await supabaseClient.from("tr_visit_unit_check").insert(checkedRowsBase);
+      if (unitBaseErr) {
+        SystemLogger.log({
+          traceId,
+          user: data.currentUser,
+          module: "VISIT_FAC",
+          action: "SUBMIT_VISIT",
+          stepName: "INSERT_TR_VISIT_UNIT_CHECK",
+          status: "FAILED",
+          entityId: visitId,
+          errorCode: unitBaseErr.code || "DB_ERR",
+          errorMessage: unitBaseErr.message
+        });
+        throw new Error(`Gagal menyimpan detail checklist unit: ${unitBaseErr.message}`);
+      }
+    }
+
+    for (const uRow of preparedUnits) {
+      if (uRow.no_fasilitas && uRow.is_done) {
+        const { error: facUpdErr } = await supabaseClient.from("m_facility_unit")
           .update({
-            last_visit_date: new Date().toISOString().slice(0, 10),
+            last_visit_date: todayWib,
             aging_visit_unit: 0,
             priority_level: "Normal",
             priority_score: 0,
-            priority_reason: "Kondisi Normal / Terjadwal Baik"
+            priority_reason: "Kondisi Normal / Terjadwal Baik",
+            updated_at: new Date().toISOString()
           })
-          .eq("no_fasilitas", u.no_fasilitas);
-      }
-    }
-
-    if (checkedRowsExtended.length > 0) {
-      const { error: unitInsertErr } = await supabaseClient
-        .from("tr_visit_unit_check")
-        .insert(checkedRowsExtended);
-      if (unitInsertErr) {
-        console.warn("Fallback insert tr_visit_unit_check (pastikan 28_update_visit_tables_columns.sql sudah dijalankan):", unitInsertErr.message);
-        await supabaseClient.from("tr_visit_unit_check").insert(checkedRowsBase);
+          .eq("no_fasilitas", uRow.no_fasilitas);
+        if (facUpdErr) {
+          SystemLogger.log({
+            traceId,
+            user: data.currentUser,
+            module: "VISIT_FAC",
+            action: "SUBMIT_VISIT",
+            stepName: "UPDATE_M_FACILITY_UNIT",
+            status: "FAILED",
+            entityId: uRow.no_fasilitas,
+            errorCode: facUpdErr.code || "DB_ERR",
+            errorMessage: facUpdErr.message,
+            meta: { visit_id: visitId }
+          });
+          throw new Error(`Gagal memperbarui status unit ${uRow.nopol || uRow.no_fasilitas}: ${facUpdErr.message}`);
+        }
       }
     }
   }
 
-  // =========================================================================
-  // EVALUASI PENENTU DONE / CLEAR PARAMETER MITRA (M-1 s/d M-5)
-  // 1. Grup Mitra 1 (Concern Mitra, Aging Visit >= 61, 31-60, 21-30 hr):
-  //    Done ketika Lokasi Kunjungan = "Showroom" ATAU Bertemu Siapa = "Owner"
-  // 2. Grup Mitra 2 (New Mitra):
-  //    Done ketika Segmen C Validasi Onboarding semuanya sudah terisi lengkap
-  //    (C.1 Lokasi Rumah/Domisili DAN C.2 Lokasi Showroom/Tempat Usaha),
-  //    baik dalam 1x visit maupun akumulasi 2x visit terpisah.
-  // =========================================================================
-  const isMitraGroup1Done = isMitraGroup1DoneByVisit(data.lokasi, data.bertemu_owner);
-  const isNewMitraContext = Boolean(data.validasi_onboarding || data.is_new_mitra);
-
-  let totalOnbRumahDone = Boolean(data.validasi_onboarding?.prev_rumah_validated || data.validasi_onboarding?.visit_rumah);
-  let totalOnbShowroomDone = Boolean(data.validasi_onboarding?.prev_showroom_validated || data.validasi_onboarding?.visit_showroom);
+  let totalOnbRumahDone = onbRumahDoneInit;
+  let totalOnbShowroomDone = onbShowroomDoneInit;
 
   if (isNewMitraContext) {
     try {
@@ -1167,7 +1739,6 @@ async function supabaseSubmitVisit(data) {
   const isNewMitraFullyDone = isNewMitraContext ? (totalOnbRumahDone && totalOnbShowroomDone) : true;
   const isDealerSolved = isNewMitraContext ? isNewMitraFullyDone : isMitraGroup1Done;
 
-  const todayStr = new Date().toISOString().slice(0, 10);
   let remainingUrgentCount = 0;
   let maxRemainingUnitScore = 0;
   try {
@@ -1182,7 +1753,7 @@ async function supabaseSubmitVisit(data) {
 
     if (Array.isArray(remUnits)) {
       const unresolvedList = remUnits.filter(ru =>
-        ru.last_visit_date !== todayStr &&
+        ru.last_visit_date !== todayWib &&
         (ru.priority_level === "Sangat Penting" || ru.priority_level === "Kritis" || ru.priority_level === "Penting" || ru.priority_level === "Moderat" || (ru.priority_score && ru.priority_score > 0))
       );
       remainingUrgentCount = unresolvedList.length;
@@ -1195,7 +1766,6 @@ async function supabaseSubmitVisit(data) {
     console.warn("Count remaining urgent units error:", cntErr);
   }
 
-  // Update status New Mitra (ketika baru sebagian lokasi onboarding yang tervalidasi)
   if (isNewMitraContext && !isNewMitraFullyDone) {
     const partialReason = totalOnbRumahDone
       ? "New Mitra (Validasi Showroom Belum Selesai)"
@@ -1238,7 +1808,7 @@ async function supabaseSubmitVisit(data) {
       : "Selesai Dikunjungi Hari Ini";
 
     const dealerUpdate = {
-      last_visit_date: todayStr,
+      last_visit_date: todayWib,
       aging_visit_mitra: 0,
       urgent_units_count: remainingUrgentCount,
       priority_level: dealerPriorityLevel,
@@ -1269,8 +1839,6 @@ async function supabaseSubmitVisit(data) {
       await applySolvedDealerUpdate(dealerUpdate);
     }
   } else {
-    // Jika kunjungan belum memenuhi syarat Done Mitra (misal bukan Showroom & bukan Owner),
-    // tetap sinkronkan urgent_units_count apabila ada unit yang sudah clear di kunjungan ini.
     try {
       if (data.dealer_id) {
         await supabaseClient.from("m_dealer")
@@ -1284,15 +1852,10 @@ async function supabaseSubmitVisit(data) {
     } catch (eSyncCnt) { }
   }
 
-  // Auto-resolve Tiket di t_priority_action
   try {
     const nowIso = new Date().toISOString();
     const resolvedNip = data.currentUser?.nip || "PIC-FIELD";
-    const todayDate = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
-    // 1. Resolve Tiket Dealer:
-    //    - Untuk Concern Mitra Manual Supervisor: Done ketika Lokasi = Showroom ATAU Bertemu = Owner
-    //    - Untuk Tiket Dealer Umum / New Mitra: Done ketika isDealerSolved === true
     if (isDealerSolved) {
       try {
         await supabaseClient.rpc("mark_priority_fu", {
@@ -1300,7 +1863,7 @@ async function supabaseSubmitVisit(data) {
           p_entity_name_or_id: data.dealer_name,
           p_nip: resolvedNip,
           p_visit_id: visitId,
-          p_log_date: todayDate
+          p_log_date: todayWib
         });
       } catch (e) {
         await supabaseClient.from("t_priority_action")
@@ -1310,7 +1873,6 @@ async function supabaseSubmitVisit(data) {
           .eq("entity_name", data.dealer_name);
       }
     } else if (isMitraGroup1Done) {
-      // Jika New Mitra belum selesai kedua lokasi, tapi ada Concern Mitra Manual Supervisor dan syarat Showroom/Owner terpenuhi
       await supabaseClient.from("t_priority_action")
         .update({ is_fu: true, fu_at: nowIso, fu_by: resolvedNip, fu_visit_id: visitId, updated_at: nowIso })
         .eq("is_fu", false)
@@ -1319,26 +1881,22 @@ async function supabaseSubmitVisit(data) {
         .eq("entity_name", data.dealer_name);
     }
 
-    // 2. Resolve Tiket Unit Fasilitas (Sesuai Kriteria Done Grup Unit 1 & Grup Unit 2)
-    if (Array.isArray(data.unit_check_list) && data.unit_check_list.length > 0) {
-      for (const u of data.unit_check_list) {
-        const unitDoneEval = evaluateUnitVisitDone(u, data.bertemu_owner);
-        if (unitDoneEval.isDone && u.no_fasilitas) {
-          try {
-            await supabaseClient.rpc("mark_priority_fu", {
-              p_entity_type: "UNIT",
-              p_entity_name_or_id: u.no_fasilitas,
-              p_nip: resolvedNip,
-              p_visit_id: visitId,
-              p_log_date: todayDate
-            });
-          } catch (e) {
-            await supabaseClient.from("t_priority_action")
-              .update({ is_fu: true, fu_at: nowIso, fu_by: resolvedNip, fu_visit_id: visitId, updated_at: nowIso })
-              .eq("is_fu", false)
-              .eq("entity_type", "UNIT")
-              .eq("entity_id", u.no_fasilitas);
-          }
+    for (const uRow of preparedUnits) {
+      if (uRow.is_done && uRow.no_fasilitas) {
+        try {
+          await supabaseClient.rpc("mark_priority_fu", {
+            p_entity_type: "UNIT",
+            p_entity_name_or_id: uRow.no_fasilitas,
+            p_nip: resolvedNip,
+            p_visit_id: visitId,
+            p_log_date: todayWib
+          });
+        } catch (e) {
+          await supabaseClient.from("t_priority_action")
+            .update({ is_fu: true, fu_at: nowIso, fu_by: resolvedNip, fu_visit_id: visitId, updated_at: nowIso })
+            .eq("is_fu", false)
+            .eq("entity_type", "UNIT")
+            .eq("entity_id", uRow.no_fasilitas);
         }
       }
     }
@@ -1346,96 +1904,149 @@ async function supabaseSubmitVisit(data) {
     console.warn("Auto-resolve t_priority_action warning:", asgErr);
   }
 
-  return { success: true, visitId };
+  SystemLogger.log({
+    traceId,
+    user: data.currentUser,
+    module: "VISIT_FAC",
+    action: "SUBMIT_VISIT",
+    stepName: "COMPLETE",
+    status: "SUCCESS",
+    entityId: visitId,
+    durationMs: Date.now() - startAll,
+    meta: { atomic: false, units_count: preparedUnits.length }
+  });
+
+  return { success: true, visitId, traceId, atomic: false };
 }
 
 async function supabaseSubmitGpsMaintenance(data) {
   if (!supabaseClient) throw new Error("Supabase Client belum terinisialisasi");
 
+  const startAll = Date.now();
+  const traceId = SystemLogger.createTraceId("GPSM");
   const maintId = `GPSM-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
-  const [fotoOldUrl, fotoNewUrl, fotoPosUrl] = await Promise.all([
-    data.foto_imei_lama_base64 ? uploadToSupabaseStorage(data.foto_imei_lama_base64, "gps", `GPS-OLD-${data.imei_lama}`) : Promise.resolve(""),
-    data.foto_imei_baru_base64 ? uploadToSupabaseStorage(data.foto_imei_baru_base64, "gps", `GPS-NEW-${data.imei_baru}`) : Promise.resolve(""),
-    data.foto_posisi_gps_base64 ? uploadToSupabaseStorage(data.foto_posisi_gps_base64, "gps", `GPS-POS-${data.nopol}`) : Promise.resolve("")
-  ]);
+  SystemLogger.log({
+    traceId,
+    user: data.currentUser,
+    module: "GPS_MAINT",
+    action: "SUBMIT_GPS_MAINT",
+    stepName: "STARTED",
+    status: "STARTED",
+    entityId: maintId,
+    meta: { act_type: data.act_type, no_fasilitas: data.no_fasilitas, nopol: data.nopol, dealer_name: data.dealer_name }
+  });
 
-  const { error: maintErr } = await supabaseClient.from("gps_maintenance").insert([{
-    maint_id: maintId,
-    nip: data.currentUser?.nip || null,
-    dealer_name: data.dealer_name,
-    no_fasilitas: data.no_fasilitas,
-    nopol: data.nopol,
-    act_type: data.act_type,
-    imei_lama: data.imei_lama || "",
-    imei_baru: data.imei_baru || "",
-    foto_imei_lama_url: fotoOldUrl,
-    foto_imei_baru_url: fotoNewUrl,
-    foto_posisi_gps_url: fotoPosUrl,
-    catatan_teknis: data.catatan_teknis,
-    lat: data.lat,
-    long: data.long
-  }]);
-  if (maintErr) throw new Error(`Gagal menyimpan log maintenance GPS: ${maintErr.message}`);
+  try {
+    const [fotoOldUrl, fotoNewUrl, fotoPosUrl] = await Promise.all([
+      data.foto_imei_lama_base64 ? uploadToSupabaseStorage(data.foto_imei_lama_base64, "gps", `GPS-OLD-${data.imei_lama}`, { required: true, traceId, module: "GPS_MAINT", entityId: maintId, label: "Foto IMEI Lama" }) : Promise.resolve(""),
+      data.foto_imei_baru_base64 ? uploadToSupabaseStorage(data.foto_imei_baru_base64, "gps", `GPS-NEW-${data.imei_baru}`, { required: true, traceId, module: "GPS_MAINT", entityId: maintId, label: "Foto IMEI Baru" }) : Promise.resolve(""),
+      data.foto_posisi_gps_base64 ? uploadToSupabaseStorage(data.foto_posisi_gps_base64, "gps", `GPS-POS-${data.nopol}`, { required: true, traceId, module: "GPS_MAINT", entityId: maintId, label: "Foto Posisi GPS" }) : Promise.resolve("")
+    ]);
 
-  if (data.no_fasilitas) {
-    if (data.act_type === "Ganti GPS" || data.act_type === "Pasang GPS") {
-      const { error: unitErr } = await supabaseClient.from("m_facility_unit")
-        .update({
-          imei_gps: data.imei_baru,
-          gps_status: "Normal",
-          aging_gps_maint: 0,
-          last_visit_date: new Date().toISOString().slice(0, 10),
-          updated_at: new Date().toISOString()
-        })
-        .eq("no_fasilitas", data.no_fasilitas);
-      if (unitErr) throw new Error(`Gagal memperbarui data unit fasilitas: ${unitErr.message}`);
+    const { error: maintErr } = await supabaseClient.from("gps_maintenance").insert([{
+      maint_id: maintId,
+      nip: data.currentUser?.nip || null,
+      dealer_name: data.dealer_name,
+      no_fasilitas: data.no_fasilitas,
+      nopol: data.nopol,
+      act_type: data.act_type,
+      imei_lama: data.imei_lama || "",
+      imei_baru: data.imei_baru || "",
+      foto_imei_lama_url: fotoOldUrl,
+      foto_imei_baru_url: fotoNewUrl,
+      foto_posisi_gps_url: fotoPosUrl,
+      catatan_teknis: data.catatan_teknis,
+      lat: data.lat,
+      long: data.long
+    }]);
+    if (maintErr) throw new Error(`Gagal menyimpan log maintenance GPS: ${maintErr.message}`);
+
+    if (data.no_fasilitas) {
+      const todayWib = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+      if (data.act_type === "Ganti GPS" || data.act_type === "Pasang GPS") {
+        const { error: unitErr } = await supabaseClient.from("m_facility_unit")
+          .update({
+            imei_gps: data.imei_baru,
+            gps_status: "Normal",
+            aging_gps_maint: 0,
+            last_visit_date: todayWib,
+            updated_at: new Date().toISOString()
+          })
+          .eq("no_fasilitas", data.no_fasilitas);
+        if (unitErr) throw new Error(`Gagal memperbarui data unit fasilitas: ${unitErr.message}`);
+      } else if (data.act_type === "Cabut GPS") {
+        const { error: unitErr } = await supabaseClient.from("m_facility_unit")
+          .update({
+            imei_gps: "",
+            gps_status: "Tidak Pasang",
+            aging_gps_maint: 0,
+            last_visit_date: todayWib,
+            updated_at: new Date().toISOString()
+          })
+          .eq("no_fasilitas", data.no_fasilitas);
+        if (unitErr) throw new Error(`Gagal memperbarui data unit fasilitas: ${unitErr.message}`);
+      }
+    }
+
+    const fallbackBranch = data.dealer_cabang || data.currentUser?.cabang || "";
+    const officeStockLoc =
+      (typeof normalizeStockWorkLocationName === "function"
+        ? normalizeStockWorkLocationName(data.work_location_name)
+        : data.work_location_name) ||
+      (typeof getTargetGpsLocationForBranch === "function"
+        ? getTargetGpsLocationForBranch(fallbackBranch)
+        : "") ||
+      "Head Office";
+    const installedPos = data.nopol ? `Terpasang di ${data.nopol}` : (data.dealer_name || "Armada Mitra");
+    if (data.act_type === "Ganti GPS") {
+      if (data.imei_lama && data.imei_lama !== "-") {
+        await supabaseClient.from("gps_devices")
+          .upsert({ imei: data.imei_lama, status_device: "TERSEDIA", posisi_stock: officeStockLoc, last_updated: new Date().toISOString() });
+      }
+      if (data.imei_baru) {
+        await supabaseClient.from("gps_devices")
+          .upsert({ imei: data.imei_baru, status_device: "TERPASANG", posisi_stock: installedPos, last_updated: new Date().toISOString() });
+      }
     } else if (data.act_type === "Cabut GPS") {
-      const { error: unitErr } = await supabaseClient.from("m_facility_unit")
-        .update({
-          imei_gps: "",
-          gps_status: "Tidak Pasang",
-          aging_gps_maint: 0,
-          last_visit_date: new Date().toISOString().slice(0, 10),
-          updated_at: new Date().toISOString()
-        })
-        .eq("no_fasilitas", data.no_fasilitas);
-      if (unitErr) throw new Error(`Gagal memperbarui data unit fasilitas: ${unitErr.message}`);
+      if (data.imei_lama && data.imei_lama !== "-") {
+        await supabaseClient.from("gps_devices")
+          .upsert({ imei: data.imei_lama, status_device: "TERSEDIA", posisi_stock: officeStockLoc, last_updated: new Date().toISOString() });
+      }
+    } else if (data.act_type === "Pasang GPS") {
+      if (data.imei_baru) {
+        await supabaseClient.from("gps_devices")
+          .upsert({ imei: data.imei_baru, status_device: "TERPASANG", posisi_stock: installedPos, last_updated: new Date().toISOString() });
+      }
     }
-  }
 
-  const fallbackBranch = data.dealer_cabang || data.currentUser?.cabang || "";
-  const officeStockLoc =
-    (typeof normalizeStockWorkLocationName === "function"
-      ? normalizeStockWorkLocationName(data.work_location_name)
-      : data.work_location_name) ||
-    (typeof getTargetGpsLocationForBranch === "function"
-      ? getTargetGpsLocationForBranch(fallbackBranch)
-      : "") ||
-    "Head Office";
-  const installedPos = data.nopol ? `Terpasang di ${data.nopol}` : (data.dealer_name || "Armada Mitra");
-  if (data.act_type === "Ganti GPS") {
-    if (data.imei_lama && data.imei_lama !== "-") {
-      await supabaseClient.from("gps_devices")
-        .upsert({ imei: data.imei_lama, status_device: "TERSEDIA", posisi_stock: officeStockLoc, last_updated: new Date().toISOString() });
-    }
-    if (data.imei_baru) {
-      await supabaseClient.from("gps_devices")
-        .upsert({ imei: data.imei_baru, status_device: "TERPASANG", posisi_stock: installedPos, last_updated: new Date().toISOString() });
-    }
-  } else if (data.act_type === "Cabut GPS") {
-    if (data.imei_lama && data.imei_lama !== "-") {
-      await supabaseClient.from("gps_devices")
-        .upsert({ imei: data.imei_lama, status_device: "TERSEDIA", posisi_stock: officeStockLoc, last_updated: new Date().toISOString() });
-    }
-  } else if (data.act_type === "Pasang GPS") {
-    if (data.imei_baru) {
-      await supabaseClient.from("gps_devices")
-        .upsert({ imei: data.imei_baru, status_device: "TERPASANG", posisi_stock: installedPos, last_updated: new Date().toISOString() });
-    }
-  }
+    SystemLogger.log({
+      traceId,
+      user: data.currentUser,
+      module: "GPS_MAINT",
+      action: "SUBMIT_GPS_MAINT",
+      stepName: "COMPLETE",
+      status: "SUCCESS",
+      entityId: maintId,
+      durationMs: Date.now() - startAll,
+      meta: { act_type: data.act_type, no_fasilitas: data.no_fasilitas }
+    });
 
-  return { success: true, maintId };
+    return { success: true, maintId };
+  } catch (err) {
+    SystemLogger.log({
+      traceId,
+      user: data.currentUser,
+      module: "GPS_MAINT",
+      action: "SUBMIT_GPS_MAINT",
+      stepName: "ERROR",
+      status: "FAILED",
+      entityId: maintId,
+      durationMs: Date.now() - startAll,
+      errorMessage: err?.message || String(err)
+    });
+    throw err;
+  }
 }
 
 function resolveClientTimeZone(cabang, officeName, clientTz) {
@@ -1495,9 +2106,18 @@ async function supabaseSubmitAbsensi(data) {
     }
   }
 
+  const absenStart = Date.now();
+  const absenTraceId = SystemLogger.createTraceId("ABS");
   const absenId = `ABS-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const selfieUrl = data.selfie_base64
-    ? await uploadToSupabaseStorage(data.selfie_base64, "absensi", `ABS-${data.nip}-${Date.now()}`)
+    ? await uploadToSupabaseStorage(data.selfie_base64, "absensi", `ABS-${data.nip}-${Date.now()}`, {
+        required: true,
+        maxRetries: 3,
+        traceId: absenTraceId,
+        module: "ABSENSI",
+        entityId: absenId,
+        label: "Foto Selfie Presensi"
+      })
     : "";
 
   const insertPayload = {
@@ -1518,7 +2138,35 @@ async function supabaseSubmitAbsensi(data) {
   };
 
   const { error } = await supabaseClient.from("hr_absensi_log").insert([insertPayload]);
-  if (error) throw error;
+  if (error) {
+    SystemLogger.log({
+      traceId: absenTraceId,
+      nip: data.nip,
+      userName: data.nama,
+      module: "ABSENSI",
+      action: "SUBMIT_ABSENSI",
+      stepName: "INSERT_DB",
+      status: "FAILED",
+      entityId: absenId,
+      durationMs: Date.now() - absenStart,
+      errorCode: error.code || "DB_ERR",
+      errorMessage: error.message
+    });
+    throw error;
+  }
+
+  SystemLogger.log({
+    traceId: absenTraceId,
+    nip: data.nip,
+    userName: data.nama,
+    module: "ABSENSI",
+    action: "SUBMIT_ABSENSI",
+    stepName: "COMPLETE",
+    status: "SUCCESS",
+    entityId: absenId,
+    durationMs: Date.now() - absenStart,
+    meta: { jenis_absen: insertPayload.jenis_absen, status_kehadiran: statusKehadiran, distance_meter: distanceMeter }
+  });
 
   return {
     success: true,
@@ -1745,7 +2393,9 @@ async function supabaseSubmitOnboarding(data) {
     legacy_text: `${data.status_db} | ${data.alamat} | ${data.detail_usaha} | Catatan: ${data.catatan} | Dokumen: ${data.dokumen_list}`
   };
 
-  await supabaseClient.from("tr_onboarding_log").insert([{
+  const onbStart = Date.now();
+  const onbTraceId = SystemLogger.createTraceId("ONB");
+  const { error: onbInsertErr } = await supabaseClient.from("tr_onboarding_log").insert([{
     onboarding_id: onbId,
     nip: data.userId,
     dealer_name: data.nama_usaha || data.nama_pemohon,
@@ -1757,6 +2407,33 @@ async function supabaseSubmitOnboarding(data) {
     foto_ktp_url: ktpPhotoUrl,
     foto_showroom_url: showroomPhotoUrl
   }]);
+  if (onbInsertErr) {
+    SystemLogger.log({
+      traceId: onbTraceId,
+      nip: data.userId,
+      module: "ONBOARDING",
+      action: "SUBMIT_ONBOARDING",
+      stepName: "INSERT_DB",
+      status: "FAILED",
+      entityId: onbId,
+      durationMs: Date.now() - onbStart,
+      errorCode: onbInsertErr.code || "DB_ERR",
+      errorMessage: onbInsertErr.message
+    });
+    throw new Error(`Gagal menyimpan data onboarding: ${onbInsertErr.message}`);
+  }
+
+  SystemLogger.log({
+    traceId: onbTraceId,
+    nip: data.userId,
+    module: "ONBOARDING",
+    action: "SUBMIT_ONBOARDING",
+    stepName: "COMPLETE",
+    status: "SUCCESS",
+    entityId: onbId,
+    durationMs: Date.now() - onbStart,
+    meta: { dealer_name: data.nama_usaha || data.nama_pemohon, docs_count: uploadedDocuments.length }
+  });
 
   return { success: true, onbId };
 }
@@ -1775,10 +2452,13 @@ async function supabaseSaveAssignment(data) {
     ? data.dealerName
     : (data.nopol ? `${data.nopol} (${data.unitModel || 'Kendaraan'})` : data.unitFasilitas);
 
+  const targetDivision = data.targetDivision || "FAC";
+
   // Simpan ke tabel terpadu t_priority_action
   const insertPayload = {
     source: "MANUAL_SUPERVISOR",
     assigned_by: data.assignedByUserId || "SUPERVISOR",
+    target_division: targetDivision,
     entity_type: isDealer ? "DEALER" : "UNIT",
     entity_id: isDealer ? (data.dealerId || null) : data.unitFasilitas,
     entity_name: entityName,
@@ -1790,7 +2470,20 @@ async function supabaseSaveAssignment(data) {
     is_fu: false
   };
 
-  const { error } = await supabaseClient.from("t_priority_action").insert([insertPayload]);
+  let { error } = await supabaseClient.from("t_priority_action").insert([insertPayload]);
+
+  // Fallback apabila kolom target_division belum ditambahkan di DB
+  if (error && String(error.message || "").includes("target_division")) {
+    const fallbackPayload = { ...insertPayload };
+    delete fallbackPayload.target_division;
+    if (targetDivision === "MD") {
+      fallbackPayload.notes = `[TARGET:MD] ${fallbackPayload.notes || ""}`.trim();
+    } else if (targetDivision === "BOTH") {
+      fallbackPayload.notes = `[TARGET:BOTH] ${fallbackPayload.notes || ""}`.trim();
+    }
+    const fbRes = await supabaseClient.from("t_priority_action").insert([fallbackPayload]);
+    error = fbRes.error;
+  }
 
   if (error) {
     console.warn("Save t_priority_action error:", error);
@@ -1803,17 +2496,28 @@ async function supabaseSaveAssignment(data) {
     const nowIso = new Date().toISOString();
 
     if (isDealer) {
-      const q = supabaseClient.from("m_dealer")
-        .update({
+      const updPayload = { updated_at: nowIso };
+      if (targetDivision === "FAC" || targetDivision === "BOTH") {
+        updPayload.priority_level = data.urgencyLevel || "Penting";
+        updPayload.priority_score = score;
+        updPayload.priority_reason = `Concern Mitra: ${data.instruksi}`;
+      }
+      if (targetDivision === "MD" || targetDivision === "BOTH") {
+        updPayload.priority_md_level = data.urgencyLevel || "Penting";
+        updPayload.priority_md_score = score;
+        updPayload.priority_md_reason = `Concern MD: ${data.instruksi}`;
+      }
+      const q = supabaseClient.from("m_dealer").update(updPayload);
+      const resUpd = data.dealerId ? await q.eq("dealer_id", data.dealerId) : await q.eq("dealer_name", data.dealerName);
+      if (resUpd.error && (targetDivision === "FAC" || targetDivision === "BOTH")) {
+        const fbUpd = {
           priority_level: data.urgencyLevel || "Penting",
           priority_score: score,
           priority_reason: `Concern Mitra: ${data.instruksi}`,
           updated_at: nowIso
-        });
-      if (data.dealerId) {
-        await q.eq("dealer_id", data.dealerId);
-      } else {
-        await q.eq("dealer_name", data.dealerName);
+        };
+        if (data.dealerId) await supabaseClient.from("m_dealer").update(fbUpd).eq("dealer_id", data.dealerId);
+        else await supabaseClient.from("m_dealer").update(fbUpd).eq("dealer_name", data.dealerName);
       }
     } else {
       // Update unit
@@ -1861,6 +2565,7 @@ async function callApi(action, data = {}) {
       if (action === "login") return await supabaseLogin(data.identifier, data.password);
       if (action === "getMasterData") return await supabaseGetMasterData();
       if (action === "submitVisit") return await supabaseSubmitVisit(data);
+      if (action === "submitVisitMd") return await supabaseSubmitVisitMd(data);
       if (action === "submitGpsMaintenance") return await supabaseSubmitGpsMaintenance(data);
       if (action === "submitAbsensi") return await supabaseSubmitAbsensi(data);
       if (action === "submitIzin") return await supabaseSubmitIzin(data);
@@ -1903,8 +2608,19 @@ async function callApi(action, data = {}) {
       }
     } catch (supabaseErr) {
       console.error(`[Supabase Execution Error on ${action}]:`, supabaseErr);
-      if (action === "submitIzin" || action === "submitAbsensi" || action === "processApproval") {
-        return { success: false, message: getFriendlyErrorMessage(supabaseErr, "Belum dapat memproses permintaan saat ini. Silakan coba kembali.") };
+      if (
+        action === "submitVisit" ||
+        action === "submitVisitMd" ||
+        action === "submitGpsMaintenance" ||
+        action === "submitOnboarding" ||
+        action === "submitIzin" ||
+        action === "submitAbsensi" ||
+        action === "processApproval"
+      ) {
+        return {
+          success: false,
+          message: supabaseErr?.message || getFriendlyErrorMessage(supabaseErr, "Belum dapat memproses permintaan saat ini. Silakan coba kembali.")
+        };
       }
     }
   }
@@ -1995,16 +2711,27 @@ async function syncMasterDataFromApi() {
         // Ambil raw units untuk dealer ini
         const rawUnits = unitsByDealer[normD] || unitsByDealer[rawD] || [];
 
-        // Hubungkan unit_concern ke masing-masing unit fasilitas HANYA berdasarkan No Fasilitas
+        const isFacTarget = (a) => {
+          const div = String(a.target_division || "FAC").toUpperCase();
+          if (a.notes && String(a.notes).includes("[TARGET:MD]")) return false;
+          return div === "FAC" || div === "BOTH";
+        };
+        const isMdTarget = (a) => {
+          const div = String(a.target_division || "").toUpperCase();
+          if (a.notes && (String(a.notes).includes("[TARGET:MD]") || String(a.notes).includes("[TARGET:BOTH]"))) return true;
+          return div === "MD" || div === "BOTH";
+        };
+
+        // Hubungkan unit_concern ke masing-masing unit fasilitas HANYA berdasarkan No Fasilitas (khusus FAC)
         const dUnits = rawUnits.map(u => {
           const uFas = cleanFas(u.no_fasilitas);
 
-          const uAsg = assignmentsByFasilitas[uFas] || dAsg.find(a => {
+          const uAsg = (assignmentsByFasilitas[uFas] && isFacTarget(assignmentsByFasilitas[uFas]) ? assignmentsByFasilitas[uFas] : null) || dAsg.find(a => {
             const aFas = cleanFas(a.unit_fasilitas);
-            return aFas && aFas !== "UMUM" && aFas !== "-" && aFas === uFas;
+            return isFacTarget(a) && aFas && aFas !== "UMUM" && aFas !== "-" && aFas === uFas;
           }) || (APP_STATE.assignments || []).find(a => {
             const aFas = cleanFas(a.unit_fasilitas);
-            return aFas && aFas !== "UMUM" && aFas !== "-" && aFas === uFas;
+            return isFacTarget(a) && aFas && aFas !== "UMUM" && aFas !== "-" && aFas === uFas;
           });
 
           return {
@@ -2014,20 +2741,27 @@ async function syncMasterDataFromApi() {
           };
         });
 
-        // Dealer concern (Umum / Non-fasilitas)
+        // Dealer concern FAC (Umum / Non-fasilitas)
         const dealerConcern = dAsg.find(a => {
           const aFas = cleanFas(a.unit_fasilitas);
-          return !aFas || aFas === "UMUM" || aFas === "-";
+          return isFacTarget(a) && (!aFas || aFas === "UMUM" || aFas === "-");
+        });
+
+        // Dealer concern MD
+        const dealerMdConcern = dAsg.find(a => {
+          const aFas = cleanFas(a.unit_fasilitas);
+          return isMdTarget(a) && (!aFas || aFas === "UMUM" || aFas === "-");
         });
 
         return {
           ...d,
           units: dUnits,
-          dealer_concern: dealerConcern ? { urgency: dealerConcern.urgency_level, note: dealerConcern.instruksi, assignment_id: dealerConcern.assignment_id } : null
+          dealer_concern: dealerConcern ? { urgency: dealerConcern.urgency_level, note: dealerConcern.instruksi, assignment_id: dealerConcern.assignment_id, created_at: dealerConcern.created_at } : null,
+          dealer_md_concern: dealerMdConcern ? { urgency: dealerMdConcern.urgency_level, note: dealerMdConcern.instruksi, assignment_id: dealerMdConcern.assignment_id, created_at: dealerMdConcern.created_at } : null
         };
       });
 
-      // Re-populate dropdowns if user is currently on assignment, visit, or priority screen
+      // Re-populate dropdowns if user is currently on assignment, visit, priority, or MD screens
       if (typeof populateAssignDealerOptions === "function") {
         const aSel = document.getElementById("assign-select-dealer");
         if (aSel) populateAssignDealerOptions();
@@ -2039,6 +2773,14 @@ async function syncMasterDataFromApi() {
       if (typeof renderPriorityList === "function") {
         const pCont = document.getElementById("priority-list-container");
         if (pCont) renderPriorityList();
+      }
+      if (typeof renderPriorityMdList === "function") {
+        const pMdCont = document.getElementById("priority-md-list-container");
+        if (pMdCont) renderPriorityMdList();
+      }
+      if (typeof populateVisitMdDealerOptions === "function") {
+        const vMdSel = document.getElementById("md-input-dealer");
+        if (vMdSel) populateVisitMdDealerOptions();
       }
       if (typeof populateGpsDealerDropdown === "function") {
         const gSel = document.getElementById("gps-select-dealer");
@@ -2060,7 +2802,7 @@ async function syncMasterDataFromApi() {
 // UI HELPERS, CLIENT-SIDE ROUTER & SESSIONS
 // =========================================================================
 const VALID_APP_SCREENS = [
-  "dashboard", "priority", "assignment", "visit", "onboarding", "pipeline",
+  "dashboard", "priority", "priority_md", "assignment", "visit", "visit_md", "onboarding", "pipeline",
   "gps", "fac", "history", "laporan_activity", "cover_area_management", "absensi", "izin",
   "persetujuan", "attendance_summary", "rekap_absen", "rekap_tim",
   "slip_gaji", "personalia", "expense_claim", "internal_memo", "employee_loan", "helpdesk_support",
@@ -2104,6 +2846,13 @@ async function loadScreen(screenName, updateHistory = true) {
   const title = document.getElementById("topbar-title");
   const sub = document.getElementById("topbar-sub");
 
+  // Redirect legacy 'onboarding' route ke 'visit_md' dengan mode Onboarding aktif
+  let openMdAsOnboarding = false;
+  if (screenName === "onboarding") {
+    screenName = "visit_md";
+    openMdAsOnboarding = true;
+  }
+
   // Auth Guard: Jika belum login dan mencoba buka selain login, redirect ke login
   if (!CURRENT_USER && screenName !== "login") {
     try {
@@ -2133,10 +2882,12 @@ async function loadScreen(screenName, updateHistory = true) {
   const titles = {
     dashboard: "Digi Action",
     visit: "Form Visit FAC",
-    onboarding: "Visit Calon Mitra",
+    visit_md: "Form Visit MD",
+    onboarding: "Form Visit MD",
     pipeline: "Pipeline Onboarding",
     gps: "GPS Maintenance",
     priority: "Priority FAC",
+    priority_md: "Priority Visit MD",
     assignment: "Assign Concern Visit",
     fac: "Report GPS",
     absensi: "Presensi Kehadiran",
@@ -2200,32 +2951,38 @@ async function loadScreen(screenName, updateHistory = true) {
     if (screenName === "dashboard") initDashboard();
     if (screenName === "profile") initProfileScreen();
     if (screenName === "priority") {
-      fetchUserCoverAreas().then(() => renderPriorityList());
+      fetchUserCoverAreas("FAC").then(() => renderPriorityList());
       // Silently sync di background untuk memastikan assign concern, cover area, atau status visit terbaru selalu termuat
-      Promise.all([syncMasterDataFromApi(), fetchUserCoverAreas()]).then(() => renderPriorityList());
+      Promise.all([syncMasterDataFromApi(), fetchUserCoverAreas("FAC")]).then(() => renderPriorityList());
+    }
+    if (screenName === "priority_md") {
+      if (typeof initPriorityMdScreen === "function") initPriorityMdScreen();
     }
     if (screenName === "assignment") {
-      fetchUserCoverAreas().then(() => populateAssignDealerOptions());
+      fetchUserCoverAreas("ALL").then(() => populateAssignDealerOptions());
       if (!MASTER_DEALER_PRIORITY_DATA || MASTER_DEALER_PRIORITY_DATA.length === 0) {
-        Promise.all([syncMasterDataFromApi(), fetchUserCoverAreas()]).then(() => populateAssignDealerOptions());
+        Promise.all([syncMasterDataFromApi(), fetchUserCoverAreas("ALL")]).then(() => populateAssignDealerOptions());
       } else {
         populateAssignDealerOptions();
       }
     }
     if (screenName === "visit") {
-      fetchUserCoverAreas().then(() => populateVisitDealerOptions());
+      fetchUserCoverAreas("FAC").then(() => populateVisitDealerOptions());
       if (!MASTER_DEALER_PRIORITY_DATA || MASTER_DEALER_PRIORITY_DATA.length === 0) {
-        Promise.all([syncMasterDataFromApi(), fetchUserCoverAreas()]).then(() => populateVisitDealerOptions());
+        Promise.all([syncMasterDataFromApi(), fetchUserCoverAreas("FAC")]).then(() => populateVisitDealerOptions());
       } else {
         populateVisitDealerOptions();
       }
     }
+    if (screenName === "visit_md") {
+      if (typeof initVisitMdScreen === "function") initVisitMdScreen(openMdAsOnboarding);
+    }
     if (screenName === "onboarding" && typeof initOnboardingScreen === "function") initOnboardingScreen();
     if (screenName === "pipeline" && typeof initPipeline === "function") initPipeline();
     if (screenName === "gps") {
-      fetchUserCoverAreas().then(() => initGpsScreen());
+      fetchUserCoverAreas("FAC").then(() => initGpsScreen());
       if (!MASTER_DEALER_PRIORITY_DATA || MASTER_DEALER_PRIORITY_DATA.length === 0) {
-        Promise.all([syncMasterDataFromApi(), fetchUserCoverAreas()]).then(() => initGpsScreen());
+        Promise.all([syncMasterDataFromApi(), fetchUserCoverAreas("FAC")]).then(() => initGpsScreen());
       } else {
         initGpsScreen();
       }
@@ -2628,9 +3385,9 @@ async function initDashboard() {
     String(CURRENT_USER.role || "").toLowerCase().includes("supervisor")
   );
 
-  // Render & filter seluruh modul aplikasi sesuai hak akses role (21 modul)
+  // Render & filter seluruh modul aplikasi sesuai hak akses role
   const allModulesList = [
-    "priority", "assignment", "visit", "onboarding", "pipeline", "gps", "fac", "history", "laporan_activity", "cover_area_management",
+    "priority", "priority_md", "assignment", "visit", "visit_md", "onboarding", "pipeline", "gps", "fac", "history", "laporan_activity", "cover_area_management",
     "izin", "persetujuan", "attendance_summary", "rekap_tim", "slip_gaji", "personalia",
     "expense_claim", "internal_memo", "employee_loan", "helpdesk_support", "ketentuan",
     "sop_management", "organization_setting", "settings"
@@ -6876,9 +7633,11 @@ async function startVisitForDealer(dealerId) {
 // -------------------------------------------------------------------------
 // COVER AREA PIC LOGIC (DUAL-APPROACH FILTERING & DYNAMIC HEADER)
 // -------------------------------------------------------------------------
-async function fetchUserCoverAreas() {
+async function fetchUserCoverAreas(divisionMode = "AUTO") {
   if (!CURRENT_USER) {
     ACTIVE_USER_COVER_AREAS = [];
+    ACTIVE_USER_FAC_COVER_AREAS = [];
+    ACTIVE_USER_MD_COVER_AREAS = [];
     return ACTIVE_USER_COVER_AREAS;
   }
 
@@ -6927,6 +7686,8 @@ async function fetchUserCoverAreas() {
     if (!employeeId) {
       console.warn("[fetchUserCoverAreas] ID Karyawan tidak ditemukan untuk user:", CURRENT_USER);
       ACTIVE_USER_COVER_AREAS = [];
+      ACTIVE_USER_FAC_COVER_AREAS = [];
+      ACTIVE_USER_MD_COVER_AREAS = [];
       return ACTIVE_USER_COVER_AREAS;
     }
 
@@ -6934,7 +7695,7 @@ async function fetchUserCoverAreas() {
     // Query area di mana user adalah pic_fac_id ATAU pic_marketing_id
     let { data: areas, error } = await supabaseClient
       .from("m_cover_area")
-      .select("id_area, nama_area, pic_fac_id, pic_marketing_id")
+      .select("id_area, nama_area, unit_id, pic_fac_id, pic_marketing_id")
       .or(`pic_fac_id.eq.${uid},pic_marketing_id.eq.${uid}`)
       .eq("is_active", true);
 
@@ -6942,11 +7703,11 @@ async function fetchUserCoverAreas() {
     if (error && (error.message || "").includes("pic_fac_id")) {
       const resFallback = await supabaseClient
         .from("m_cover_area")
-        .select("id_area, nama_area")
+        .select("id_area, nama_area, unit_id, pic_id")
         .eq("pic_id", uid)
         .eq("is_active", true);
       if (!resFallback.error && resFallback.data) {
-        areas = resFallback.data;
+        areas = resFallback.data.map(r => ({ ...r, pic_fac_id: r.pic_id, pic_marketing_id: null }));
         error = null;
       }
     }
@@ -6954,12 +7715,25 @@ async function fetchUserCoverAreas() {
     if (error) {
       console.warn("[fetchUserCoverAreas Error]:", error);
       ACTIVE_USER_COVER_AREAS = [];
+      ACTIVE_USER_FAC_COVER_AREAS = [];
+      ACTIVE_USER_MD_COVER_AREAS = [];
     } else {
-      ACTIVE_USER_COVER_AREAS = areas || [];
+      const allAreas = areas || [];
+      ACTIVE_USER_FAC_COVER_AREAS = allAreas.filter(a => a.pic_fac_id === uid);
+      ACTIVE_USER_MD_COVER_AREAS = allAreas.filter(a => a.pic_marketing_id === uid);
+      if (divisionMode === "FAC") {
+        ACTIVE_USER_COVER_AREAS = ACTIVE_USER_FAC_COVER_AREAS;
+      } else if (divisionMode === "MD") {
+        ACTIVE_USER_COVER_AREAS = ACTIVE_USER_MD_COVER_AREAS;
+      } else {
+        ACTIVE_USER_COVER_AREAS = allAreas;
+      }
     }
   } catch (err) {
     console.warn("[fetchUserCoverAreas Exception]:", err);
     ACTIVE_USER_COVER_AREAS = [];
+    ACTIVE_USER_FAC_COVER_AREAS = [];
+    ACTIVE_USER_MD_COVER_AREAS = [];
   }
 
   return ACTIVE_USER_COVER_AREAS;
@@ -6984,7 +7758,7 @@ async function refreshPriorityData(btn) {
   }
   await Promise.all([
     syncMasterDataFromApi(),
-    fetchUserCoverAreas()
+    fetchUserCoverAreas("FAC")
   ]);
   renderPriorityList();
   if (btn) {
@@ -7100,8 +7874,8 @@ function renderPriorityList() {
     };
   });
 
-  // 0. DUAL-APPROACH FILTERING PADA LIST MITRA (Identik terpusat melalui getCoveredDealersForUser):
-  computedList = getCoveredDealersForUser(computedList);
+  // 0. DUAL-APPROACH FILTERING PADA LIST MITRA FAC:
+  computedList = getCoveredDealersForUser(computedList, CURRENT_USER, "FAC");
 
   // Sorting: Prioritas yang belum selesai diletakkan paling atas -> Score DESC -> Aging Visit DESC
   computedList.sort((a, b) => {
@@ -7773,16 +8547,32 @@ function clearAssignUnitSearchSelection() {
   openAssignUnitSearchDropdown();
 }
 
+function onChangeAssignTargetDivision(divVal) {
+  const unitWrapper = document.getElementById("assign-unit-search-wrapper");
+  if (divVal === "MD") {
+    if (unitWrapper) unitWrapper.classList.add("hidden");
+    const sel = document.getElementById("assign-select-unit");
+    const inp = document.getElementById("assign-unit-search-input");
+    if (sel) sel.value = "Umum";
+    if (inp) inp.value = "";
+  } else {
+    if (unitWrapper) unitWrapper.classList.remove("hidden");
+  }
+}
+
 async function handleAssignConcernSubmit(e) {
   e.preventDefault();
   const form = e.target;
   const btnSubmit = form.querySelector('button[type="submit"]') || document.getElementById("assign-btn-submit");
   const origBtnHtml = btnSubmit ? btnSubmit.innerHTML : "";
 
+  const divRadio = document.querySelector('input[name="assign_target_division"]:checked');
+  const targetDivision = divRadio ? divRadio.value : "FAC";
+
   const dealerId = document.getElementById("assign-select-dealer").value;
   const selectDealer = document.getElementById("assign-select-dealer");
   const rawDealerName = selectDealer?.selectedIndex >= 0 ? selectDealer.options[selectDealer.selectedIndex].text : "";
-  const unitVal = document.getElementById("assign-select-unit").value; // Menyimpan No Fasilitas atau "Umum"
+  const unitVal = targetDivision === "MD" ? "Umum" : document.getElementById("assign-select-unit").value; // Menyimpan No Fasilitas atau "Umum"
   const concernText = document.getElementById("assign-input-concern").value.trim();
   const urgencyRadio = document.querySelector('input[name="assign_urgency"]:checked');
   const urgencyVal = urgencyRadio ? urgencyRadio.value : "Penting";
@@ -7802,10 +8592,11 @@ async function handleAssignConcernSubmit(e) {
       btnSubmit.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i>Menyimpan Concern...';
     }
 
-    // 1. Simpan ke database Supabase (unit_fasilitas = No Fasilitas)
+    // 1. Simpan ke database Supabase (unit_fasilitas = No Fasilitas, targetDivision = FAC/MD/BOTH)
     await callApi("saveAssignment", {
       assignedByUserId: CURRENT_USER?.nip || "ADM",
       assignedByUserName: CURRENT_USER?.nama || "Supervisor",
+      targetDivision: targetDivision,
       dealerId: dealerId,
       dealerName: cleanDealerName,
       cabang: d?.cabang || "-",
@@ -7817,11 +8608,16 @@ async function handleAssignConcernSubmit(e) {
       instruksi: concernText
     });
 
-    // Update in-memory dealer / unit concern berdasarkan No Fasilitas
+    // Update in-memory dealer / unit concern berdasarkan divisi
     if (d) {
       if (unitVal === "Umum") {
-        d.dealer_concern = { urgency: urgencyVal, note: concernText };
-      } else {
+        if (targetDivision === "FAC" || targetDivision === "BOTH") {
+          d.dealer_concern = { urgency: urgencyVal, note: concernText };
+        }
+        if (targetDivision === "MD" || targetDivision === "BOTH") {
+          d.dealer_md_concern = { urgency: urgencyVal, note: concernText };
+        }
+      } else if (targetDivision === "FAC" || targetDivision === "BOTH") {
         const u = d.units?.find(unit => unit.no_fasilitas === unitVal);
         if (u) u.unit_concern = { urgency: urgencyVal, note: concernText };
       }
@@ -7830,8 +8626,9 @@ async function handleAssignConcernSubmit(e) {
     // 2. Sinkronkan ulang data master agar concern langsung terhubung & prioritas langsung ter-update
     await syncMasterDataFromApi();
 
-    alert(`Concern "${urgencyVal}" berhasil disimpan dan langsung aktif di Prioritas Kunjungan!`);
-    loadScreen('priority');
+    const targetLabel = targetDivision === "MD" ? "Priority Visit MD" : (targetDivision === "BOTH" ? "Priority FAC & MD" : "Priority FAC");
+    alert(`Concern "${urgencyVal}" berhasil disimpan dan langsung aktif di ${targetLabel}!`);
+    loadScreen(targetDivision === "MD" ? 'priority_md' : 'priority');
   } catch (err) {
     console.error("Gagal menyimpan assign concern:", err);
     alert("Terjadi kendala saat menyimpan concern: " + (err.message || err));
@@ -9324,6 +10121,7 @@ function renderVisitStockMediaPreview() {
 }
 
 function onDealerSelected(dealerId) {
+  PENDING_VISIT_SUBMISSION_ID = null;
   const container = document.getElementById("container-unit-list");
   const emptyBox = document.getElementById("box-empty-facility");
   const countBadge = document.getElementById("unit-count-badge");
@@ -9975,8 +10773,27 @@ function removePhoto() {
   if (triggerBox) triggerBox.classList.remove("hidden");
 }
 
+let IS_SUBMITTING_VISIT = false;
+let PENDING_VISIT_SUBMISSION_ID = null;
+
 async function handleFormSubmit(e) {
   e.preventDefault();
+  if (IS_SUBMITTING_VISIT) return;
+
+  const submitBtn = document.getElementById("btn-submit-visit-btn");
+  const origBtnHtml = submitBtn ? submitBtn.innerHTML : "";
+  const setSubmitProgress = (label) => {
+    if (!submitBtn) return;
+    submitBtn.disabled = true;
+    submitBtn.classList.add("opacity-75", "cursor-not-allowed");
+    submitBtn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-sm"></i><span>${label}</span>`;
+  };
+  const restoreSubmitBtn = () => {
+    if (!submitBtn) return;
+    submitBtn.disabled = false;
+    submitBtn.classList.remove("opacity-75", "cursor-not-allowed");
+    submitBtn.innerHTML = origBtnHtml;
+  };
 
   try {
     // 1. Strict GPS Check: Sama seperti absensi, wajib GPS aktif dan dapat koordinat riil
@@ -9988,25 +10805,14 @@ async function handleFormSubmit(e) {
       return;
     }
 
-    if (ACTIVE_UNITS_STATE.length > 0) {
-      const unchecked = ACTIVE_UNITS_STATE.filter(u => !u.is_checked);
-      if (unchecked.length > 0) {
-        alert(`Peringatan: Terdapat ${unchecked.length} unit fasilitas aktif yang belum diperiksa checklist & fotonya.`);
-        return;
-      }
-    }
-
-    if (!CURRENT_SHOWROOM_PHOTO_BASE64) {
-      alert("Wajib mengambil Selfie Kunjungan melalui kamera!");
-      return;
-    }
-
+    // 2. RESOLVE MITRA PARTNER TERLEBIH DAHULU (SEBELUM VALIDASI UNIT AKTIF!)
+    //    Mencegah celah auto-resolve mengisi ACTIVE_UNITS_STATE setelah validasi terlewat.
     const dealerSelect = document.getElementById("input-dealer");
     let dealerId = dealerSelect ? dealerSelect.value : "";
     const searchInput = document.getElementById("dealer-search-input");
     const searchVal = searchInput ? searchInput.value.trim().toLowerCase() : "";
+    let wasAutoResolvedNow = false;
 
-    // Auto-resolve jika user mengetik nama mitra tapi select belum terikat
     if (!dealerId && searchVal) {
       const matched = MASTER_DEALER_PRIORITY_DATA.find(d => {
         const dName = String(d.dealer_name || "").toLowerCase();
@@ -10016,6 +10822,7 @@ async function handleFormSubmit(e) {
       if (matched) {
         dealerId = matched.dealer_id;
         selectDealerFromSearch(matched.dealer_id);
+        wasAutoResolvedNow = true;
       }
     }
 
@@ -10025,6 +10832,57 @@ async function handleFormSubmit(e) {
         searchInput.focus();
         openDealerSearchDropdown();
       }
+      return;
+    }
+
+    // Jika mitra baru saja di-auto-resolve saat klik Submit dan memiliki unit aktif,
+    // wajib hentikan submit agar user memeriksa checklist & mengambil foto fisik unit dulu!
+    if (wasAutoResolvedNow && ACTIVE_UNITS_STATE.length > 0) {
+      SystemLogger.log({
+        module: "VISIT_FAC",
+        action: "SUBMIT_VISIT",
+        stepName: "VALIDATION_BLOCKED_AUTORESOLVE",
+        status: "WARNING",
+        entityId: dealerId,
+        meta: { units_count: ACTIVE_UNITS_STATE.length, search_val: searchVal }
+      });
+      alert(`Mitra ini memiliki ${ACTIVE_UNITS_STATE.length} unit fasilitas aktif.\n\nSilakan periksa checklist dan ambil foto fisik setiap unit pada bagian 'Pemeriksaan Fasilitas Aktif' terlebih dahulu sebelum mengirim laporan!`);
+      const unitsSection = document.getElementById("visit-units-container") || document.getElementById("section-active-units");
+      if (unitsSection) unitsSection.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
+    // 3. Validasi Checklist & Foto Wajib Seluruh Unit Fasilitas Aktif
+    if (ACTIVE_UNITS_STATE.length > 0) {
+      const unchecked = ACTIVE_UNITS_STATE.filter(u => !u.is_checked);
+      if (unchecked.length > 0) {
+        SystemLogger.log({
+          module: "VISIT_FAC",
+          action: "SUBMIT_VISIT",
+          stepName: "VALIDATION_BLOCKED_UNCHECKED",
+          status: "WARNING",
+          entityId: dealerId,
+          meta: { unchecked_count: unchecked.length, total_units: ACTIVE_UNITS_STATE.length }
+        });
+        alert(`Peringatan: Terdapat ${unchecked.length} unit fasilitas aktif yang belum diperiksa checklist & fotonya.`);
+        const unitsSection = document.getElementById("visit-units-container") || document.getElementById("section-active-units");
+        if (unitsSection) unitsSection.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+
+      const missingPhotoUnit = ACTIVE_UNITS_STATE.find(u => {
+        const tLower = String(u.terlihat || "").trim().toLowerCase();
+        const isTerlihat = (u.terlihat === "Ya" || tLower === "ya" || (tLower.includes("terlihat") && !tLower.includes("tidak")));
+        return isTerlihat && !u.foto_unit;
+      });
+      if (missingPhotoUnit) {
+        alert(`Foto fisik untuk unit ${missingPhotoUnit.nopol || missingPhotoUnit.no_fasilitas} belum tersedia. Silakan buka checklist unit tersebut dan ambil foto fisik kendaraan.`);
+        return;
+      }
+    }
+
+    if (!CURRENT_SHOWROOM_PHOTO_BASE64) {
+      alert("Wajib mengambil Selfie Kunjungan melalui kamera!");
       return;
     }
 
@@ -10210,7 +11068,57 @@ async function handleFormSubmit(e) {
     }
     waText += `• Catatan Visit: ${catatanVisit}\n• Geotagging: ${geoStr}\n------------------------------------\n_Dikirim via Digiasha Field App_`;
 
-    // Update State Lokal Secara Optimistis (Real-time Closed Loop Sesuai Aturan Done 17 Parameter)
+    // Gunakan visit_id yang konsisten untuk sesi form ini agar retry bersifat idempoten
+    if (!PENDING_VISIT_SUBMISSION_ID) {
+      PENDING_VISIT_SUBMISSION_ID = `VST-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    }
+    const traceId = SystemLogger.createTraceId("VST");
+    const clonedUnitChecks = ACTIVE_UNITS_STATE.map(u => ({
+      ...u,
+      info_unit: Array.isArray(u.info_unit) ? [...u.info_unit] : []
+    }));
+    const clonedStockMedia = Array.isArray(VISIT_STOCK_MEDIA_LIST)
+      ? VISIT_STOCK_MEDIA_LIST.map(m => ({ ...m }))
+      : [];
+
+    // Kunci tombol submit & tunggu hingga seluruh upload + transaksi DB benar-benar selesai!
+    IS_SUBMITTING_VISIT = true;
+    setSubmitProgress("Menyiapkan pengiriman laporan...");
+
+    const submitRes = await callApi("submitVisit", {
+      visit_id: PENDING_VISIT_SUBMISSION_ID,
+      traceId: traceId,
+      onProgress: setSubmitProgress,
+      dealer_id: dealerId,
+      dealer_name: dealerName,
+      lokasi: lokasi,
+      bertemu_owner: bertemu,
+      owner_reason: ownerReason,
+      stock: stock,
+      sales: sales,
+      issue_digi: issueDigi,
+      issue_internal: issueInternal,
+      issue_komp: issueKomp,
+      catatan_visit: catatanVisit,
+      tindak_lanjut_concern: "-",
+      lat: geoLat,
+      long: geoLong,
+      showroom_photo_base64: CURRENT_SHOWROOM_PHOTO_BASE64,
+      is_new_mitra: isNewMitraVisit,
+      validasi_onboarding: validasiOnboardingPayload,
+      stock_media_list: clonedStockMedia,
+      unit_check_list: clonedUnitChecks,
+      currentUser: CURRENT_USER
+    });
+
+    if (!submitRes || !submitRes.success) {
+      throw new Error(submitRes?.message || "Gagal menyimpan laporan ke server. Data formulir Anda tetap aman, silakan tekan tombol kirim lagi.");
+    }
+
+    // Reset ID idempotency setelah benar-benar sukses tersimpan
+    PENDING_VISIT_SUBMISSION_ID = null;
+
+    // Update State Lokal HANYA setelah server mengonfirmasi sukses!
     const isMitraGroup1Done = isMitraGroup1DoneByVisit(lokasi, bertemu);
     const totalRumahValidated = Boolean(
       validasiOnboardingPayload?.prev_rumah_validated || validasiOnboardingPayload?.visit_rumah
@@ -10223,15 +11131,13 @@ async function handleFormSubmit(e) {
 
     const targetDealer = MASTER_DEALER_PRIORITY_DATA.find(d => d.dealer_id === dealerId || d.dealer_name === dealerName);
     if (targetDealer) {
-      const now = new Date();
-      const todayStr = now.toISOString().slice(0, 10);
+      const todayStr = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
       if (isNewMitraVisit) {
         targetDealer.onb_rumah_validated = totalRumahValidated;
         targetDealer.onb_showroom_validated = totalShowroomValidated;
       }
 
-      // Concern Mitra Manual Supervisor clear jika Lokasi = Showroom ATAU Bertemu = Owner
       if (isMitraGroup1Done) {
         targetDealer.dealer_concern = null;
       }
@@ -10243,9 +11149,8 @@ async function handleFormSubmit(e) {
         targetDealer.dealer_concern = null;
       }
 
-      // Evaluasi Done / Clear masing-masing Unit Fasilitas (Grup Unit 1 & Grup Unit 2)
-      if (targetDealer.units && Array.isArray(ACTIVE_UNITS_STATE)) {
-        ACTIVE_UNITS_STATE.forEach(checkedUnit => {
+      if (targetDealer.units && Array.isArray(clonedUnitChecks)) {
+        clonedUnitChecks.forEach(checkedUnit => {
           const unitDoneEval = evaluateUnitVisitDone(checkedUnit, bertemu);
           if (unitDoneEval.isDone) {
             const uObj = targetDealer.units.find(u => (checkedUnit.no_fasilitas && u.no_fasilitas === checkedUnit.no_fasilitas) || u.nopol === checkedUnit.nopol);
@@ -10291,34 +11196,21 @@ async function handleFormSubmit(e) {
       }
     }
 
-    // Kirim ke Google Apps Script / Supabase secara asynchronous
-    callApi("submitVisit", {
-      dealer_id: dealerId,
-      dealer_name: dealerName,
-      lokasi: lokasi,
-      bertemu_owner: bertemu,
-      owner_reason: ownerReason,
-      stock: stock,
-      sales: sales,
-      issue_digi: issueDigi,
-      issue_internal: issueInternal,
-      issue_komp: issueKomp,
-      catatan_visit: catatanVisit,
-      tindak_lanjut_concern: "-",
-      lat: geoLat,
-      long: geoLong,
-      showroom_photo_base64: CURRENT_SHOWROOM_PHOTO_BASE64,
-      is_new_mitra: isNewMitraVisit,
-      validasi_onboarding: validasiOnboardingPayload,
-      stock_media_list: VISIT_STOCK_MEDIA_LIST,
-      unit_check_list: ACTIVE_UNITS_STATE,
-      currentUser: CURRENT_USER
-    });
-
-    openSummaryModal("Laporan Berhasil Dibuat!", "Siap disalin ke WhatsApp Group", waText, "bg-emerald-600");
+    openSummaryModal("Laporan Berhasil Disimpan!", "Tersimpan aman di sistem & siap disalin ke WhatsApp Group", waText, "bg-emerald-600");
   } catch (err) {
     console.error("Error submitting visit:", err);
-    alert("Terjadi kendala saat memproses laporan visit: " + err.message);
+    SystemLogger.log({
+      module: "VISIT_FAC",
+      action: "SUBMIT_VISIT",
+      stepName: "UI_SUBMIT_ERROR",
+      status: "FAILED",
+      entityId: PENDING_VISIT_SUBMISSION_ID,
+      errorMessage: err?.message || String(err)
+    });
+    alert(`Gagal mengirim laporan kunjungan:\n${err.message}\n\nIsian formulir dan foto Anda TIDAK hilang. Silakan periksa sinyal lalu tekan tombol kirim ulang.`);
+  } finally {
+    IS_SUBMITTING_VISIT = false;
+    restoreSubmitBtn();
   }
 }
 
@@ -15598,8 +16490,14 @@ function handleHistoryDateRangeChange() {
 
 function setHistoryTypeFilter(type) {
   HISTORY_TYPE_FILTER = type;
-  const types = ["all", "visit", "onb", "gps"];
-  const typeMap = { ALL: "all", VISIT: "visit", ONBOARDING: "onb", GPS: "gps" };
+  const types = ["all", "visit", "md-maint", "onb", "gps"];
+  const typeMap = {
+    ALL: "all",
+    VISIT: "visit",
+    VISIT_MD_MAINTAIN: "md-maint",
+    ONBOARDING: "onb",
+    GPS: "gps"
+  };
   types.forEach(t => {
     const btn = document.getElementById(`h-type-${t}`);
     if (btn) {
@@ -15723,11 +16621,11 @@ async function loadActivityHistory(forceRefresh = false) {
   try {
     const userNip = CURRENT_USER?.nip || null;
 
-    // 1. Query Visit Mitra (Murni Self-Review Aktivitas Pribadi)
+    // 1. Query Visit Mitra FAC (Murni Self-Review Aktivitas Pribadi)
     let qVisit = supabaseClient.from("tr_laporan_visit").select("*").order("created_at", { ascending: false }).limit(100);
     if (userNip) qVisit = qVisit.eq("nip", userNip);
 
-    // 2. Query Calon Mitra
+    // 2. Query Calon Mitra / Onboarding
     let qOnb = supabaseClient.from("tr_onboarding_log").select("*").order("created_at", { ascending: false }).limit(100);
     if (userNip) qOnb = qOnb.eq("nip", userNip);
 
@@ -15735,14 +16633,35 @@ async function loadActivityHistory(forceRefresh = false) {
     let qGps = supabaseClient.from("gps_maintenance").select("*").order("created_at", { ascending: false }).limit(100);
     if (userNip) qGps = qGps.eq("nip", userNip);
 
-    const [resVisit, resOnb, resGps] = await Promise.all([qVisit, qOnb, qGps]);
+    // 4. Query Visit MD (Maintain & Onboarding MD)
+    let qVisitMd = supabaseClient.from("tr_visit_md").select("*").order("created_at", { ascending: false }).limit(100);
+    if (userNip) qVisitMd = qVisitMd.eq("nip", userNip);
+
+    const [resVisit, resOnb, resGps, resVisitMd] = await Promise.all([
+      qVisit,
+      qOnb,
+      qGps,
+      qVisitMd.then(r => r).catch(() => ({ data: [], error: null }))
+    ]);
 
     const visitLogs = (resVisit.data || []).map(mapVisitToHistoryItem);
-    const onbLogs = (resOnb.data || []).map(mapOnboardingToHistoryItem);
+    const mdRawRows = (!resVisitMd?.error && Array.isArray(resVisitMd?.data)) ? resVisitMd.data : [];
+    const mdLogs = mdRawRows.map(r => typeof mapVisitMdToHistoryItem === "function" ? mapVisitMdToHistoryItem(r) : null).filter(Boolean);
+
+    // Hindari duplikasi untuk onboarding yang sudah tercatat di tr_visit_md
+    const mdLinkedOnbIds = new Set(mdRawRows.map(r => r.onboarding_id).filter(Boolean));
+    const onbLogs = (resOnb.data || [])
+      .filter(o => {
+        if (mdLinkedOnbIds.has(o.onboarding_id)) return false;
+        const rawN = String(o.catatan_survey || "");
+        if (rawN.includes('"from_visit_md":true')) return false;
+        return true;
+      })
+      .map(mapOnboardingToHistoryItem);
     const gpsLogs = (resGps.data || []).map(mapGpsToHistoryItem);
 
     // Merge and sort DESC
-    CACHED_HISTORY_DATA = [...visitLogs, ...onbLogs, ...gpsLogs].sort((a, b) => {
+    CACHED_HISTORY_DATA = [...visitLogs, ...mdLogs, ...onbLogs, ...gpsLogs].sort((a, b) => {
       const timeA = a.dateObj.getTime() || 0;
       const timeB = b.dateObj.getTime() || 0;
       return timeB - timeA;
@@ -15767,7 +16686,11 @@ function renderHistoryList() {
 
   // Filter Type
   if (HISTORY_TYPE_FILTER !== "ALL") {
-    filtered = filtered.filter(item => item.type === HISTORY_TYPE_FILTER);
+    if (HISTORY_TYPE_FILTER === "ONBOARDING") {
+      filtered = filtered.filter(item => item.type === "ONBOARDING" || item.type === "VISIT_MD_ONBOARDING");
+    } else {
+      filtered = filtered.filter(item => item.type === HISTORY_TYPE_FILTER);
+    }
   }
 
   // Filter Date Range (Start & End Date)
@@ -17114,6 +18037,10 @@ async function openActivityDetailModal(type, id, forceReadOnly = false) {
         </div>
       </div>
     `;
+  } else if (type === "VISIT_MD_MAINTAIN" || type === "VISIT_MD_ONBOARDING") {
+    if (typeof renderMdHistoryDetailFields === "function") {
+      fieldsContainer.innerHTML = renderMdHistoryDetailFields(item, isReadOnly, disabledAttr);
+    }
   }
 
   modal.classList.remove("hidden");
@@ -17506,6 +18433,10 @@ async function handleSaveEditActivity(e) {
       }).eq("maint_id", id);
 
       if (gpsErr) throw gpsErr;
+    } else if (type === "VISIT_MD_MAINTAIN" || type === "VISIT_MD_ONBOARDING") {
+      if (typeof saveMdHistoryActivityEdit === "function") {
+        await saveMdHistoryActivityEdit(item);
+      }
     }
 
     closeHistoryDetailModal();
@@ -17548,6 +18479,10 @@ function parseOnboardingRecord(item) {
     jenis_usaha: "-",
     detail_usaha: "",
     catatan: "",
+    kendala: "",
+    plan_selanjutnya: "",
+    status_pipeline: "",
+    cabang: "",
     stages: [],
     documents: []
   };
@@ -17593,18 +18528,35 @@ function parseOnboardingRecord(item) {
   meta.stages = meta.stages.filter(s => ["Penawaran", "Coll Doc", "Survey"].includes(s));
   if (meta.stages.length === 0) meta.stages = ["Penawaran"];
 
+  // Status Pipeline (Penawaran / Coll Doc / Survey / Done / Cancel)
+  const validStatuses = ["Penawaran", "Coll Doc", "Survey", "Done", "Cancel"];
+  let statusPipeline = item.status_pipeline || meta.status_pipeline || "";
+  if (!validStatuses.includes(statusPipeline)) {
+    const rawSk = String(item.survei_kelayakan || "").trim();
+    if (rawSk.toLowerCase().includes("done")) statusPipeline = "Done";
+    else if (rawSk.toLowerCase().includes("cancel")) statusPipeline = "Cancel";
+    else if (meta.stages.includes("Survey")) statusPipeline = "Survey";
+    else if (meta.stages.includes("Coll Doc")) statusPipeline = "Coll Doc";
+    else statusPipeline = meta.stages[meta.stages.length - 1] || "Penawaran";
+  }
+
   // Normalize documents list
   if (!Array.isArray(meta.documents)) meta.documents = [];
 
   return {
     id: item.onboarding_id,
     nip: item.nip,
+    cabang: item.cabang || meta.cabang || "",
+    cover_area_id: item.cover_area_id || meta.cover_area_id || null,
     namaPemohon: item.owner_name || item.dealer_name || "Calon Mitra",
     namaUsaha: item.dealer_name || item.owner_name || "-",
     alamat: meta.alamat || "-",
     statusDb: meta.status_db || "Database Baru",
+    statusPipeline: statusPipeline,
     stages: meta.stages,
-    catatan: meta.catatan || "",
+    catatan: item.status_proses || meta.status_proses || meta.catatan || "",
+    kendala: item.kendala_onboarding || meta.kendala || "",
+    planSelanjutnya: item.plan_selanjutnya || meta.plan_selanjutnya || "",
     documents: meta.documents,
     fotoKtp: item.foto_ktp_url,
     fotoShowroom: item.foto_showroom_url,
@@ -17626,18 +18578,37 @@ async function loadPipelineData(isManualRefresh = false) {
   try {
     if (!supabaseClient) throw new Error("Supabase Client belum terhubung");
 
-    const isSuper = CURRENT_USER?.role === "SUPER_ADMIN" || CURRENT_USER?.role === "SUPERVISOR" || CURRENT_USER?.role === "DIREKSI" || CURRENT_USER?.role === "SUPERADMIN";
-    const userNip = CURRENT_USER?.nip || null;
+    await fetchUserCoverAreas("ALL");
+    const [resOnb, resEmp] = await Promise.all([
+      supabaseClient.from("tr_onboarding_log").select("*").order("created_at", { ascending: false }).limit(500),
+      supabaseClient.from("hr_employees").select("id, nip, location_id, hr_organization_units(id_unit, nama_unit, tipe_unit)").limit(1000)
+    ]);
+    if (resOnb.error) throw resOnb.error;
 
-    let query = supabaseClient.from("tr_onboarding_log").select("*").order("created_at", { ascending: false }).limit(200);
-    if (!isSuper && userNip) {
-      query = query.eq("nip", userNip);
-    }
+    const empCabangByNip = {};
+    (resEmp.data || []).forEach(e => {
+      if (e.nip) {
+        empCabangByNip[e.nip] = e.hr_organization_units?.nama_unit || e.location_id || "";
+      }
+    });
 
-    const { data, error } = await query;
-    if (error) throw error;
+    const allParsed = (resOnb.data || []).map(row => {
+      const p = parseOnboardingRecord(row);
+      if (!p.cabang && p.nip && empCabangByNip[p.nip]) {
+        p.cabang = empCabangByNip[p.nip];
+      }
+      return p;
+    });
 
-    PIPELINE_RAW_DATA = (data || []).map(parseOnboardingRecord);
+    // Filter bertingkat sesuai Cover Area / Cabang / Area / HO (sama seperti Assignment & Visit)
+    PIPELINE_RAW_DATA = allParsed.filter(item => {
+      if (CURRENT_USER?.nip && String(item.nip) === String(CURRENT_USER.nip)) return true;
+      if (typeof isOnboardingItemInUserHierarchy === "function") {
+        return isOnboardingItemInUserHierarchy(item);
+      }
+      return true;
+    });
+
     updatePipelineCounts();
     renderPipelineList();
   } catch (err) {
@@ -17652,19 +18623,25 @@ async function loadPipelineData(isManualRefresh = false) {
 
 function updatePipelineCounts() {
   const countAll = PIPELINE_RAW_DATA.length;
-  const countPenawaran = PIPELINE_RAW_DATA.filter(i => i.stages.includes("Penawaran")).length;
-  const countCollDoc = PIPELINE_RAW_DATA.filter(i => i.stages.includes("Coll Doc")).length;
-  const countSurvey = PIPELINE_RAW_DATA.filter(i => i.stages.includes("Survey")).length;
+  const countPenawaran = PIPELINE_RAW_DATA.filter(i => i.statusPipeline === "Penawaran").length;
+  const countCollDoc = PIPELINE_RAW_DATA.filter(i => i.statusPipeline === "Coll Doc").length;
+  const countSurvey = PIPELINE_RAW_DATA.filter(i => i.statusPipeline === "Survey").length;
+  const countDone = PIPELINE_RAW_DATA.filter(i => i.statusPipeline === "Done").length;
+  const countCancel = PIPELINE_RAW_DATA.filter(i => i.statusPipeline === "Cancel").length;
 
   const elAll = document.getElementById("count-pipeline-all");
   const elPenawaran = document.getElementById("count-pipeline-penawaran");
   const elCollDoc = document.getElementById("count-pipeline-colldoc");
   const elSurvey = document.getElementById("count-pipeline-survey");
+  const elDone = document.getElementById("count-pipeline-done");
+  const elCancel = document.getElementById("count-pipeline-cancel");
 
   if (elAll) elAll.innerText = countAll;
   if (elPenawaran) elPenawaran.innerText = countPenawaran;
   if (elCollDoc) elCollDoc.innerText = countCollDoc;
   if (elSurvey) elSurvey.innerText = countSurvey;
+  if (elDone) elDone.innerText = countDone;
+  if (elCancel) elCancel.innerText = countCancel;
 }
 
 function setPipelineFilter(filter) {
@@ -17690,9 +18667,9 @@ function renderPipelineList() {
   const query = (document.getElementById("pipeline-search-input")?.value || "").toLowerCase().trim();
 
   const filtered = PIPELINE_RAW_DATA.filter(item => {
-    // 1. Stage filter
+    // 1. Stage / Status filter
     if (CURRENT_PIPELINE_FILTER !== "ALL") {
-      if (!item.stages.includes(CURRENT_PIPELINE_FILTER)) return false;
+      if (item.statusPipeline !== CURRENT_PIPELINE_FILTER) return false;
     }
     // 2. Query search
     if (query) {
@@ -17700,7 +18677,8 @@ function renderPipelineList() {
       const matchUsaha = item.namaUsaha.toLowerCase().includes(query);
       const matchAlamat = item.alamat.toLowerCase().includes(query);
       const matchNip = String(item.nip || "").toLowerCase().includes(query);
-      if (!matchPemohon && !matchUsaha && !matchAlamat && !matchNip) return false;
+      const matchCabang = String(item.cabang || "").toLowerCase().includes(query);
+      if (!matchPemohon && !matchUsaha && !matchAlamat && !matchNip && !matchCabang) return false;
     }
     return true;
   });
@@ -17732,15 +18710,25 @@ function renderPipelineList() {
       ? item.dateObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
       : "-";
 
+    const statusBadgeClass = item.statusPipeline === "Done"
+      ? "bg-emerald-600 text-white"
+      : (item.statusPipeline === "Cancel"
+        ? "bg-rose-600 text-white"
+        : "bg-teal-700 text-white");
+
     return `
       <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm hover:border-teal-400 transition space-y-3 cursor-pointer" onclick="openPipelineDetailModal('${item.id}')">
         <!-- TOP: Nama Pemohon & Nama Tempat Usaha -->
         <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
           <div class="min-w-0 flex-1">
-            <div class="flex items-center space-x-1.5 mb-0.5">
-              <span class="text-[9px] font-bold px-2 py-0.5 rounded-full ${item.statusDb.includes('Baru') ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-blue-50 text-blue-700 border border-blue-200'}">
+            <div class="flex items-center space-x-1.5 flex-wrap gap-y-1 mb-0.5">
+              <span class="text-[9px] font-extrabold px-2 py-0.5 rounded-full uppercase ${statusBadgeClass}">
+                ${item.statusPipeline || 'Penawaran'}
+              </span>
+              <span class="text-[9px] font-bold px-2 py-0.5 rounded-full ${item.statusDb.includes('Baru') || item.statusDb.includes('New') ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-blue-50 text-blue-700 border border-blue-200'}">
                 ${item.statusDb}
               </span>
+              ${item.cabang ? `<span class="text-[9px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">${escapeHtml(item.cabang)}</span>` : ''}
               <span class="text-[10px] text-slate-400">• ${tglStr}</span>
             </div>
             <h4 class="text-sm font-bold text-slate-900 truncate">${item.namaPemohon}</h4>
@@ -17813,11 +18801,17 @@ function openPipelineDetailModal(onbId) {
     : "-";
   document.getElementById("modal-pipe-input-alamat").value = item.alamat || "";
 
-  // 2. MIDDLE SECTION: Stages (Penawaran, Coll Doc, Survey)
+  // 2. MIDDLE SECTION: Stages (Penawaran, Coll Doc, Survey) & Status Pipeline
+  const selPipeSt = document.getElementById("modal-pipe-select-status");
+  if (selPipeSt) selPipeSt.value = item.statusPipeline || "Penawaran";
   document.getElementById("modal-pipe-chk-penawaran").checked = item.stages.includes("Penawaran");
   document.getElementById("modal-pipe-chk-colldoc").checked = item.stages.includes("Coll Doc");
   document.getElementById("modal-pipe-chk-survey").checked = item.stages.includes("Survey");
   document.getElementById("modal-pipe-input-catatan").value = item.catatan || "";
+  const inpKendala = document.getElementById("modal-pipe-input-kendala");
+  if (inpKendala) inpKendala.value = item.kendala || "";
+  const inpPlan = document.getElementById("modal-pipe-input-plan");
+  if (inpPlan) inpPlan.value = item.planSelanjutnya || "";
   updateModalProgressSummary();
 
   // 3. BOTTOM SECTION: Folder Dokumen
@@ -17961,6 +18955,9 @@ async function handleSavePipelineUpdate() {
     const newUsaha = document.getElementById("modal-pipe-input-usaha")?.value.trim();
     const newAlamat = document.getElementById("modal-pipe-input-alamat")?.value.trim();
     const newCatatan = document.getElementById("modal-pipe-input-catatan")?.value.trim();
+    const newKendala = document.getElementById("modal-pipe-input-kendala")?.value.trim() || "";
+    const newPlan = document.getElementById("modal-pipe-input-plan")?.value.trim() || "";
+    const selectedStatusPipeline = document.getElementById("modal-pipe-select-status")?.value || "Penawaran";
 
     if (!newPemohon || !newUsaha) {
       alert("Nama Pemohon dan Nama Usaha wajib diisi!");
@@ -17971,10 +18968,12 @@ async function handleSavePipelineUpdate() {
     if (document.getElementById("modal-pipe-chk-penawaran")?.checked) newStages.push("Penawaran");
     if (document.getElementById("modal-pipe-chk-colldoc")?.checked) newStages.push("Coll Doc");
     if (document.getElementById("modal-pipe-chk-survey")?.checked) newStages.push("Survey");
+    if (["Penawaran", "Coll Doc", "Survey"].includes(selectedStatusPipeline) && !newStages.includes(selectedStatusPipeline)) {
+      newStages.push(selectedStatusPipeline);
+    }
 
     if (newStages.length === 0) {
-      alert("Pilih minimal 1 tahap progress onboarding (Penawaran, Coll Doc, atau Survey)!");
-      return;
+      newStages.push("Penawaran");
     }
 
     // 1. Upload any pending new files to Supabase storage
@@ -18008,23 +19007,51 @@ async function handleSavePipelineUpdate() {
     // Filter out documents with 0 files
     const cleanDocuments = updatedDocuments.filter(d => d.files && d.files.length > 0);
 
-    // Build payload JSON
+    // Build payload JSON (mempertahankan metadata MD seperti from_visit_md & cabang)
+    let prevMeta = {};
+    try {
+      const rawS = ACTIVE_PIPELINE_ITEM.raw?.catatan_survey || "";
+      if (rawS.startsWith("{")) prevMeta = JSON.parse(rawS);
+    } catch (e) { }
+
     const payloadMeta = {
+      ...prevMeta,
       status_db: ACTIVE_PIPELINE_ITEM.statusDb,
+      status_pipeline: selectedStatusPipeline,
+      cabang: ACTIVE_PIPELINE_ITEM.cabang || prevMeta.cabang || "",
       alamat: newAlamat,
-      jenis_usaha: ACTIVE_PIPELINE_ITEM.jenis_usaha || "Dealer",
-      detail_usaha: ACTIVE_PIPELINE_ITEM.detail_usaha || "",
+      jenis_usaha: ACTIVE_PIPELINE_ITEM.jenis_usaha || prevMeta.jenis_usaha || "Dealer",
+      detail_usaha: ACTIVE_PIPELINE_ITEM.detail_usaha || prevMeta.detail_usaha || "",
       catatan: newCatatan,
+      status_proses: newCatatan,
+      kendala: newKendala,
+      plan_selanjutnya: newPlan,
       stages: newStages,
       documents: cleanDocuments
     };
 
-    const { error: updateErr } = await supabaseClient.from("tr_onboarding_log").update({
+    const basePipeUpd = {
       owner_name: newPemohon,
       dealer_name: newUsaha,
-      survei_kelayakan: newStages.join(", "),
+      survei_kelayakan: (selectedStatusPipeline === "Done" || selectedStatusPipeline === "Cancel")
+        ? `${newStages.join(", ")} (${selectedStatusPipeline})`
+        : newStages.join(", "),
       catatan_survey: JSON.stringify(payloadMeta)
+    };
+
+    let { error: updateErr } = await supabaseClient.from("tr_onboarding_log").update({
+      ...basePipeUpd,
+      status_pipeline: selectedStatusPipeline,
+      status_proses: newCatatan,
+      kendala_onboarding: newKendala,
+      plan_selanjutnya: newPlan,
+      updated_at: new Date().toISOString()
     }).eq("onboarding_id", ACTIVE_PIPELINE_ITEM.id);
+
+    if (updateErr) {
+      const fbUpd = await supabaseClient.from("tr_onboarding_log").update(basePipeUpd).eq("onboarding_id", ACTIVE_PIPELINE_ITEM.id);
+      updateErr = fbUpd.error;
+    }
 
     if (updateErr) throw updateErr;
 
@@ -18644,6 +19671,27 @@ function selectAllActivityPic(selectAll) {
   applyActivityFilters();
 }
 
+let LAP_ACT_RAW_VISIT_MD = [];
+let LAP_ACT_DIVISION_FILTER = "ALL"; // "ALL" | "FAC" | "MD"
+
+function setActivityDivisionFilter(div) {
+  LAP_ACT_DIVISION_FILTER = div || "ALL";
+  [
+    { id: "lap-act-div-all", val: "ALL" },
+    { id: "lap-act-div-fac", val: "FAC" },
+    { id: "lap-act-div-md", val: "MD" }
+  ].forEach(item => {
+    const el = document.getElementById(item.id);
+    if (!el) return;
+    if (item.val === LAP_ACT_DIVISION_FILTER) {
+      el.className = "flex-1 py-1.5 px-3 rounded-xl bg-slate-900 text-white shadow-2xs transition text-center";
+    } else {
+      el.className = "flex-1 py-1.5 px-3 rounded-xl text-slate-600 hover:text-slate-900 transition text-center";
+    }
+  });
+  applyActivityFilters();
+}
+
 async function fetchActivityReportData(forceRefresh = false) {
   const refreshIcon = document.getElementById("lap-act-refresh-icon");
   if (refreshIcon) refreshIcon.classList.add("fa-spin");
@@ -18654,14 +19702,15 @@ async function fetchActivityReportData(forceRefresh = false) {
   }
 
   try {
-    const [resVisits, resOnb, resGps, resUnits, resDlr, resFac, resCover] = await Promise.all([
+    const [resVisits, resOnb, resGps, resUnits, resDlr, resFac, resCover, resVisitMd] = await Promise.all([
       supabaseClient.from("tr_laporan_visit").select("*").order("created_at", { ascending: false }).limit(2000),
       supabaseClient.from("tr_onboarding_log").select("*").order("created_at", { ascending: false }).limit(1000),
       supabaseClient.from("tr_gps_maint").select("*").order("created_at", { ascending: false }).limit(1000),
       supabaseClient.from("tr_visit_unit_check").select("*").limit(5000),
       supabaseClient.from("m_dealer").select("dealer_id,dealer_name,cabang,status,area_cover,cover_area_id"),
       supabaseClient.from("m_facility_unit").select("no_fasilitas,nopol,dealer_name,contract_status"),
-      supabaseClient.from("m_cover_area").select("id_area,nama_area,unit_id,pic_fac_id,pic_marketing_id,is_active").eq("is_active", true)
+      supabaseClient.from("m_cover_area").select("id_area,nama_area,unit_id,pic_fac_id,pic_marketing_id,is_active").eq("is_active", true),
+      supabaseClient.from("tr_visit_md").select("*").order("created_at", { ascending: false }).limit(2000).then(r => r).catch(() => ({ data: [], error: null }))
     ]);
 
     LAP_ACT_RAW_VISITS = resVisits.data || [];
@@ -18670,6 +19719,7 @@ async function fetchActivityReportData(forceRefresh = false) {
     LAP_ACT_RAW_UNIT_CHECKS = resUnits.data || [];
     LAP_ACT_RAW_DEALERS = resDlr.data || [];
     LAP_ACT_RAW_FACILITY_UNITS = resFac.data || [];
+    LAP_ACT_RAW_VISIT_MD = (!resVisitMd?.error && Array.isArray(resVisitMd?.data)) ? resVisitMd.data : [];
 
     if (resCover && !resCover.error) {
       LAP_ACT_COVER_AREAS = resCover.data || [];
@@ -18814,8 +19864,11 @@ function applyActivityFilters() {
     return isActivityBranchAllowed(picCabang) || isActivityBranchAllowed(dlrCabang);
   };
 
-  // Filter Visits (Visit Mitra)
-  const filteredVisits = LAP_ACT_RAW_VISITS.filter(v => {
+  // Filter Visits FAC (Visit Mitra FAC)
+  const includeFac = LAP_ACT_DIVISION_FILTER === "ALL" || LAP_ACT_DIVISION_FILTER === "FAC";
+  const includeMd = LAP_ACT_DIVISION_FILTER === "ALL" || LAP_ACT_DIVISION_FILTER === "MD";
+
+  const filteredVisits = includeFac ? LAP_ACT_RAW_VISITS.filter(v => {
     const vDateStr = getLocalDateString(new Date(v.created_at));
     if (LAP_ACT_START_DATE && vDateStr < LAP_ACT_START_DATE) return false;
     if (LAP_ACT_END_DATE && vDateStr > LAP_ACT_END_DATE) return false;
@@ -18823,10 +19876,31 @@ function applyActivityFilters() {
     if (hasPicFilter && !picFilterSet.has(v.nip)) return false;
 
     return passesVisitOrGpsScope(v);
-  });
+  }) : [];
 
-  // Filter Onboardings (Visit Calon Mitra)
-  const filteredOnboardings = LAP_ACT_RAW_ONBOARDINGS.filter(o => {
+  // Filter Visit MD (Maintain & Onboarding MD)
+  const filteredMdAll = includeMd ? (LAP_ACT_RAW_VISIT_MD || []).filter(m => {
+    const mDateStr = getLocalDateString(new Date(m.created_at));
+    if (LAP_ACT_START_DATE && mDateStr < LAP_ACT_START_DATE) return false;
+    if (LAP_ACT_END_DATE && mDateStr > LAP_ACT_END_DATE) return false;
+    if (hasPicFilter && !picFilterSet.has(m.nip)) return false;
+
+    if (m.jenis_aktivitas === "Maintain") {
+      return passesVisitOrGpsScope(m);
+    }
+    const picCabang = empMap[m.nip]?.cabang || "";
+    const mCabang = m.cabang || "";
+    return isActivityBranchAllowed(picCabang) || isActivityBranchAllowed(mCabang);
+  }) : [];
+
+  const filteredMdMaintain = filteredMdAll.filter(m => m.jenis_aktivitas === "Maintain");
+  const filteredMdOnboarding = filteredMdAll.filter(m => m.jenis_aktivitas === "Onboarding");
+  const mdLinkedOnbSet = new Set((LAP_ACT_RAW_VISIT_MD || []).map(m => m.onboarding_id).filter(Boolean));
+
+  // Filter Onboardings Legacy (hindari duplikat dgn tr_visit_md)
+  const filteredOnboardingsLegacy = includeMd ? LAP_ACT_RAW_ONBOARDINGS.filter(o => {
+    if (mdLinkedOnbSet.has(o.onboarding_id)) return false;
+    if (String(o.catatan_survey || "").includes('"from_visit_md":true')) return false;
     const oDateStr = getLocalDateString(new Date(o.created_at));
     if (LAP_ACT_START_DATE && oDateStr < LAP_ACT_START_DATE) return false;
     if (LAP_ACT_END_DATE && oDateStr > LAP_ACT_END_DATE) return false;
@@ -18838,10 +19912,12 @@ function applyActivityFilters() {
     if (!isActivityBranchAllowed(picCabang) && !isActivityBranchAllowed(oCabang)) return false;
 
     return true;
-  });
+  }) : [];
 
-  // Filter GPS Maintenance
-  const filteredGps = LAP_ACT_RAW_GPS.filter(g => {
+  const combinedOnboardingsForMatrix = [...filteredMdOnboarding, ...filteredOnboardingsLegacy];
+
+  // Filter GPS Maintenance (Khusus FAC / ALL)
+  const filteredGps = includeFac ? LAP_ACT_RAW_GPS.filter(g => {
     const gDateStr = getLocalDateString(new Date(g.created_at));
     if (LAP_ACT_START_DATE && gDateStr < LAP_ACT_START_DATE) return false;
     if (LAP_ACT_END_DATE && gDateStr > LAP_ACT_END_DATE) return false;
@@ -18849,25 +19925,33 @@ function applyActivityFilters() {
     if (hasPicFilter && !picFilterSet.has(g.nip)) return false;
 
     return passesVisitOrGpsScope(g);
-  });
+  }) : [];
 
-  // 1. SCORECARD: TOTAL KUNJUNGAN
+  // 1. SCORECARD: TOTAL KUNJUNGAN (FAC + MD Maintain + Onboarding)
   const countVisits = filteredVisits.length;
-  const countOnb = filteredOnboardings.length;
-  const totalKunjungan = countVisits + countOnb;
+  const countMdMaint = filteredMdMaintain.length;
+  const countOnb = combinedOnboardingsForMatrix.length;
+  const totalKunjungan = countVisits + countMdMaint + countOnb;
 
   const totalEl = document.getElementById("scorecard-total-kunjungan");
   const bkVisitEl = document.getElementById("scorecard-breakdown-visit");
+  const bkMdMaintEl = document.getElementById("scorecard-breakdown-md-maint");
   const bkOnbEl = document.getElementById("scorecard-breakdown-onb");
   if (totalEl) totalEl.innerText = totalKunjungan;
-  if (bkVisitEl) bkVisitEl.innerText = `Mitra: ${countVisits}`;
-  if (bkOnbEl) bkOnbEl.innerText = `Calon Mitra: ${countOnb}`;
+  if (bkVisitEl) bkVisitEl.innerText = `FAC: ${countVisits}`;
+  if (bkMdMaintEl) bkMdMaintEl.innerText = `MD Maint: ${countMdMaint}`;
+  if (bkOnbEl) bkOnbEl.innerText = `Onboarding: ${countOnb}`;
 
-  // 2. SCORECARD: JUMLAH MITRA TERKUNJUNGI & RASIO
+  // 2. SCORECARD: JUMLAH MITRA TERKUNJUNGI & RASIO (Gabungan FAC & MD Maintain sesuai filter divisi)
   const visitedMitraSet = new Set();
   filteredVisits.forEach(v => {
     if (v.dealer_name && v.dealer_name.trim()) {
       visitedMitraSet.add(v.dealer_name.trim().toLowerCase());
+    }
+  });
+  filteredMdMaintain.forEach(m => {
+    if (m.dealer_name && m.dealer_name.trim()) {
+      visitedMitraSet.add(m.dealer_name.trim().toLowerCase());
     }
   });
   const uniqueVisitedMitraCount = visitedMitraSet.size;
@@ -18934,13 +20018,13 @@ function applyActivityFilters() {
   if (unitRatioEl) unitRatioEl.innerText = `${uniqueVisibleUnitsCount} / ${totalLiveUnits} (${ratioUnitPct}%)`;
 
   // 4. RENDER MATRIX TABLE (HORIZONTALLY SCROLLABLE WITH STICKY LEFT COLUMN)
-  renderActivityDailyMatrix(filteredVisits, filteredOnboardings);
+  renderActivityDailyMatrix(filteredVisits, filteredMdMaintain, combinedOnboardingsForMatrix);
 
   // 5. RENDER DRILL-DOWN ACTIVITY LIST
-  prepareActivityFilteredItems(filteredVisits, filteredOnboardings, filteredGps, empMap);
+  prepareActivityFilteredItems(filteredVisits, filteredMdAll, filteredOnboardingsLegacy, filteredGps, empMap);
 }
 
-function renderActivityDailyMatrix(visits, onboardings) {
+function renderActivityDailyMatrix(visits, mdMaintainVisits, onboardings) {
   const thead = document.getElementById("lap-act-matrix-thead");
   const tbody = document.getElementById("lap-act-matrix-tbody");
   if (!thead || !tbody) return;
@@ -18964,18 +20048,25 @@ function renderActivityDailyMatrix(visits, onboardings) {
 
   // Count visits per date
   const visitCounts = {};
+  const mdMaintCounts = {};
   const onbCounts = {};
   dates.forEach(d => {
     visitCounts[d] = 0;
+    mdMaintCounts[d] = 0;
     onbCounts[d] = 0;
   });
 
-  visits.forEach(v => {
+  (visits || []).forEach(v => {
     const dStr = getLocalDateString(new Date(v.created_at));
     if (visitCounts[dStr] !== undefined) visitCounts[dStr]++;
   });
 
-  onboardings.forEach(o => {
+  (mdMaintainVisits || []).forEach(m => {
+    const dStr = getLocalDateString(new Date(m.created_at));
+    if (mdMaintCounts[dStr] !== undefined) mdMaintCounts[dStr]++;
+  });
+
+  (onboardings || []).forEach(o => {
     const dStr = getLocalDateString(new Date(o.created_at));
     if (onbCounts[dStr] !== undefined) onbCounts[dStr]++;
   });
@@ -18986,7 +20077,7 @@ function renderActivityDailyMatrix(visits, onboardings) {
   // 1. Build THEAD
   let theadHtml = `
     <tr>
-      <th class="sticky left-0 bg-slate-100 z-20 px-3.5 py-2.5 font-bold text-slate-700 text-xs border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] min-w-[150px]">
+      <th class="sticky left-0 bg-slate-100 z-20 px-3.5 py-2.5 font-bold text-slate-700 text-xs border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] min-w-[165px]">
         Aktivitas
       </th>
   `;
@@ -19015,70 +20106,106 @@ function renderActivityDailyMatrix(visits, onboardings) {
   `;
   thead.innerHTML = theadHtml;
 
-  // 2. Build TBODY (3 Rows: Visit Mitra, Visit Calon Mitra, Total Kunjungan)
+  // 2. Build TBODY (Visit Mitra FAC, Maintain Mitra MD, Onboarding Calon Mitra, Total Kunjungan)
   let totalAllVisits = 0;
+  let totalAllMdMaint = 0;
   let totalAllOnb = 0;
 
-  // Row 1: Visit Mitra
-  let row1Html = `
-    <tr class="hover:bg-slate-50/70 transition">
-      <td class="sticky left-0 bg-white z-10 px-3.5 py-2.5 font-bold text-slate-800 text-xs border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] whitespace-nowrap">
-        <div class="flex items-center space-x-2">
-          <div class="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-xs shrink-0">
-            <i class="fa-solid fa-clipboard-check"></i>
+  let row1Html = "";
+  if (LAP_ACT_DIVISION_FILTER === "ALL" || LAP_ACT_DIVISION_FILTER === "FAC") {
+    row1Html = `
+      <tr class="hover:bg-slate-50/70 transition">
+        <td class="sticky left-0 bg-white z-10 px-3.5 py-2.5 font-bold text-slate-800 text-xs border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] whitespace-nowrap">
+          <div class="flex items-center space-x-2">
+            <div class="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-xs shrink-0">
+              <i class="fa-solid fa-clipboard-check"></i>
+            </div>
+            <span>Visit Mitra (FAC)</span>
           </div>
-          <span>Visit Mitra</span>
-        </div>
-      </td>
-  `;
-  dates.forEach(dStr => {
-    const c = visitCounts[dStr] || 0;
-    totalAllVisits += c;
-    const isToday = dStr === todayStr;
-    const cellClass = isToday ? 'bg-teal-50/30' : '';
-    const badge = c > 0
-      ? `<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-bold text-[11px]">${c}</span>`
-      : `<span class="text-slate-300 font-mono text-[11px]">-</span>`;
-    row1Html += `<td class="px-3 py-2.5 text-center border-r border-slate-100 ${cellClass}">${badge}</td>`;
-  });
-  row1Html += `
-      <td class="px-4 py-2.5 text-center font-black text-blue-700 bg-blue-50/50">
-        <span class="px-2.5 py-0.5 rounded-full bg-blue-600 text-white font-black text-xs">${totalAllVisits}</span>
-      </td>
-    </tr>
-  `;
+        </td>
+    `;
+    dates.forEach(dStr => {
+      const c = visitCounts[dStr] || 0;
+      totalAllVisits += c;
+      const isToday = dStr === todayStr;
+      const cellClass = isToday ? 'bg-teal-50/30' : '';
+      const badge = c > 0
+        ? `<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-bold text-[11px]">${c}</span>`
+        : `<span class="text-slate-300 font-mono text-[11px]">-</span>`;
+      row1Html += `<td class="px-3 py-2.5 text-center border-r border-slate-100 ${cellClass}">${badge}</td>`;
+    });
+    row1Html += `
+        <td class="px-4 py-2.5 text-center font-black text-blue-700 bg-blue-50/50">
+          <span class="px-2.5 py-0.5 rounded-full bg-blue-600 text-white font-black text-xs">${totalAllVisits}</span>
+        </td>
+      </tr>
+    `;
+  }
 
-  // Row 2: Visit Calon Mitra
-  let row2Html = `
-    <tr class="hover:bg-slate-50/70 transition">
-      <td class="sticky left-0 bg-white z-10 px-3.5 py-2.5 font-bold text-slate-800 text-xs border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] whitespace-nowrap">
-        <div class="flex items-center space-x-2">
-          <div class="w-6 h-6 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center text-xs shrink-0">
-            <i class="fa-solid fa-user-plus"></i>
+  let rowMdHtml = "";
+  if (LAP_ACT_DIVISION_FILTER === "ALL" || LAP_ACT_DIVISION_FILTER === "MD") {
+    rowMdHtml = `
+      <tr class="hover:bg-slate-50/70 transition">
+        <td class="sticky left-0 bg-white z-10 px-3.5 py-2.5 font-bold text-slate-800 text-xs border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] whitespace-nowrap">
+          <div class="flex items-center space-x-2">
+            <div class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center text-xs shrink-0">
+              <i class="fa-solid fa-briefcase"></i>
+            </div>
+            <span>Maintain Mitra (MD)</span>
           </div>
-          <span>Visit Calon Mitra</span>
-        </div>
-      </td>
-  `;
-  dates.forEach(dStr => {
-    const c = onbCounts[dStr] || 0;
-    totalAllOnb += c;
-    const isToday = dStr === todayStr;
-    const cellClass = isToday ? 'bg-teal-50/30' : '';
-    const badge = c > 0
-      ? `<span class="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 font-bold text-[11px]">${c}</span>`
-      : `<span class="text-slate-300 font-mono text-[11px]">-</span>`;
-    row2Html += `<td class="px-3 py-2.5 text-center border-r border-slate-100 ${cellClass}">${badge}</td>`;
-  });
-  row2Html += `
-      <td class="px-4 py-2.5 text-center font-black text-teal-700 bg-teal-50/50">
-        <span class="px-2.5 py-0.5 rounded-full bg-teal-600 text-white font-black text-xs">${totalAllOnb}</span>
-      </td>
-    </tr>
-  `;
+        </td>
+    `;
+    dates.forEach(dStr => {
+      const c = mdMaintCounts[dStr] || 0;
+      totalAllMdMaint += c;
+      const isToday = dStr === todayStr;
+      const cellClass = isToday ? 'bg-teal-50/30' : '';
+      const badge = c > 0
+        ? `<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold text-[11px]">${c}</span>`
+        : `<span class="text-slate-300 font-mono text-[11px]">-</span>`;
+      rowMdHtml += `<td class="px-3 py-2.5 text-center border-r border-slate-100 ${cellClass}">${badge}</td>`;
+    });
+    rowMdHtml += `
+        <td class="px-4 py-2.5 text-center font-black text-indigo-700 bg-indigo-50/50">
+          <span class="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white font-black text-xs">${totalAllMdMaint}</span>
+        </td>
+      </tr>
+    `;
+  }
 
-  // Row 3: Total Kunjungan (Grand Total)
-  let grandTotal = totalAllVisits + totalAllOnb;
+  let row2Html = "";
+  if (LAP_ACT_DIVISION_FILTER === "ALL" || LAP_ACT_DIVISION_FILTER === "MD") {
+    row2Html = `
+      <tr class="hover:bg-slate-50/70 transition">
+        <td class="sticky left-0 bg-white z-10 px-3.5 py-2.5 font-bold text-slate-800 text-xs border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] whitespace-nowrap">
+          <div class="flex items-center space-x-2">
+            <div class="w-6 h-6 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center text-xs shrink-0">
+              <i class="fa-solid fa-user-plus"></i>
+            </div>
+            <span>Onboarding (MD)</span>
+          </div>
+        </td>
+    `;
+    dates.forEach(dStr => {
+      const c = onbCounts[dStr] || 0;
+      totalAllOnb += c;
+      const isToday = dStr === todayStr;
+      const cellClass = isToday ? 'bg-teal-50/30' : '';
+      const badge = c > 0
+        ? `<span class="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 font-bold text-[11px]">${c}</span>`
+        : `<span class="text-slate-300 font-mono text-[11px]">-</span>`;
+      row2Html += `<td class="px-3 py-2.5 text-center border-r border-slate-100 ${cellClass}">${badge}</td>`;
+    });
+    row2Html += `
+        <td class="px-4 py-2.5 text-center font-black text-teal-700 bg-teal-50/50">
+          <span class="px-2.5 py-0.5 rounded-full bg-teal-600 text-white font-black text-xs">${totalAllOnb}</span>
+        </td>
+      </tr>
+    `;
+  }
+
+  // Grand Total Row
+  let grandTotal = totalAllVisits + totalAllMdMaint + totalAllOnb;
   let row3Html = `
     <tr class="bg-slate-50 font-extrabold border-t border-slate-200">
       <td class="sticky left-0 bg-slate-100 z-10 px-3.5 py-2.5 font-black text-slate-900 text-xs border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] whitespace-nowrap">
@@ -19091,7 +20218,8 @@ function renderActivityDailyMatrix(visits, onboardings) {
       </td>
   `;
   dates.forEach(dStr => {
-    const c = (visitCounts[dStr] || 0) + (onbCounts[dStr] || 0);
+    const c = (LAP_ACT_DIVISION_FILTER !== "MD" ? (visitCounts[dStr] || 0) : 0)
+      + (LAP_ACT_DIVISION_FILTER !== "FAC" ? ((mdMaintCounts[dStr] || 0) + (onbCounts[dStr] || 0)) : 0);
     const isToday = dStr === todayStr;
     const cellClass = isToday ? 'bg-teal-100/50' : '';
     const badge = c > 0
@@ -19106,10 +20234,10 @@ function renderActivityDailyMatrix(visits, onboardings) {
     </tr>
   `;
 
-  tbody.innerHTML = row1Html + row2Html + row3Html;
+  tbody.innerHTML = row1Html + rowMdHtml + row2Html + row3Html;
 }
 
-function prepareActivityFilteredItems(visits, onboardings, gpsLogs, empMap) {
+function prepareActivityFilteredItems(visits, mdVisitsAll, onboardings, gpsLogs, empMap) {
   const list = [];
 
   (visits || []).forEach(v => {
@@ -19120,6 +20248,18 @@ function prepareActivityFilteredItems(visits, onboardings, gpsLogs, empMap) {
     mapped.picCabang = emp.cabang || "-";
     mapped.picIsActive = emp.nip ? isActivityEmployeeActive(emp) : true;
     list.push(mapped);
+  });
+
+  (mdVisitsAll || []).forEach(m => {
+    const emp = empMap[m.nip] || {};
+    const mapped = typeof mapVisitMdToHistoryItem === "function" ? mapVisitMdToHistoryItem(m) : null;
+    if (mapped) {
+      mapped.picName = emp.nama_lengkap || emp.nama || m.nip || "-";
+      mapped.picNip = m.nip || "-";
+      mapped.picCabang = emp.cabang || stripActivityBranchPrefix(m.cabang) || "-";
+      mapped.picIsActive = emp.nip ? isActivityEmployeeActive(emp) : true;
+      list.push(mapped);
+    }
   });
 
   (onboardings || []).forEach(o => {
@@ -19170,12 +20310,14 @@ function setActivityListTab(tab) {
 
   const btnAll = document.getElementById("tab-act-all");
   const btnVisit = document.getElementById("tab-act-visit");
+  const btnMdMaint = document.getElementById("tab-act-md-maint");
   const btnOnb = document.getElementById("tab-act-onb");
   const btnGps = document.getElementById("tab-act-gps");
 
   [
     { el: btnAll, id: "ALL" },
     { el: btnVisit, id: "VISIT" },
+    { el: btnMdMaint, id: "MD_MAINT" },
     { el: btnOnb, id: "ONB" },
     { el: btnGps, id: "GPS" }
   ].forEach(item => {
@@ -19198,8 +20340,10 @@ function renderActivityDrilldownList() {
   let items = LAP_ACT_FILTERED_ITEMS;
   if (LAP_ACT_LIST_TAB === "VISIT") {
     items = items.filter(i => i.type === "VISIT");
+  } else if (LAP_ACT_LIST_TAB === "MD_MAINT") {
+    items = items.filter(i => i.type === "VISIT_MD_MAINTAIN");
   } else if (LAP_ACT_LIST_TAB === "ONB") {
-    items = items.filter(i => i.type === "ONBOARDING");
+    items = items.filter(i => i.type === "ONBOARDING" || i.type === "VISIT_MD_ONBOARDING");
   } else if (LAP_ACT_LIST_TAB === "GPS") {
     items = items.filter(i => i.type === "GPS");
   }
@@ -20973,13 +22117,15 @@ let CURRENT_EDIT_SSO_CLIENT_ID = null;
 
 // Seed Fallback Data jika tabel Supabase baru belum dieksekusi pengguna
 const DEFAULT_ORG_LEVELS = [
-  { id_level: "L-01", nama_level: "Direksi / C-Level", bobot_level: 1, is_active: true },
-  { id_level: "L-02", nama_level: "General Manager / Division Head", bobot_level: 2, is_active: true },
-  { id_level: "L-03", nama_level: "Manager / Branch Manager", bobot_level: 3, is_active: true },
-  { id_level: "L-04", nama_level: "Supervisor / Coordinator", bobot_level: 4, is_active: true },
-  { id_level: "L-05", nama_level: "Senior Officer / Specialist", bobot_level: 5, is_active: true },
-  { id_level: "L-06", nama_level: "Officer / Staff", bobot_level: 6, is_active: true },
-  { id_level: "L-07", nama_level: "Field Staff / FAC / Pelaksana", bobot_level: 7, is_active: true }
+  { id_level: "JG01", nama_level: "Freelancer", bobot_level: 1, is_active: true },
+  { id_level: "JG02", nama_level: "Staff", bobot_level: 2, is_active: true },
+  { id_level: "JG03", nama_level: "Supervisor", bobot_level: 3, is_active: true },
+  { id_level: "JG04", nama_level: "Head", bobot_level: 4, is_active: true },
+  { id_level: "JG05", nama_level: "Junior Manager", bobot_level: 5, is_active: true },
+  { id_level: "JG06", nama_level: "Middle Manager", bobot_level: 6, is_active: true },
+  { id_level: "JG07", nama_level: "Senior Manager", bobot_level: 7, is_active: true },
+  { id_level: "JG08", nama_level: "General Manager", bobot_level: 8, is_active: true },
+  { id_level: "JG09", nama_level: "BOD", bobot_level: 9, is_active: true }
 ];
 
 const DEFAULT_ORG_WORK_LOCS = [
@@ -22064,11 +23210,14 @@ function renderOrgLevelsList(list) {
 function openAddMasterLevelModal() {
   CURRENT_EDIT_LEVEL_ID = null;
   document.getElementById("level-modal-title").innerText = "Tambah Master Level";
+  const activeCount = (ORG_LEVELS_DATA || []).filter(l => l.is_active !== false).length;
+  const maxBobot = (ORG_LEVELS_DATA || []).reduce((mx, l) => Math.max(mx, Number(l.bobot_level || 0)), activeCount);
+  const nextNum = maxBobot + 1;
   const idInput = document.getElementById("lvl-input-id");
-  idInput.value = `L-${(ORG_LEVELS_DATA.length + 1).toString().padStart(2, '0')}`;
+  idInput.value = `JG${nextNum.toString().padStart(2, '0')}`;
   idInput.disabled = false;
   document.getElementById("lvl-input-name").value = "";
-  document.getElementById("lvl-input-bobot").value = (ORG_LEVELS_DATA.length + 1).toString();
+  document.getElementById("lvl-input-bobot").value = nextNum.toString();
   if (document.getElementById("lvl-input-status")) document.getElementById("lvl-input-status").value = "true";
   document.getElementById("btn-delete-lvl")?.classList.add("hidden");
   document.getElementById("modal-level-edit").classList.remove("hidden");
@@ -22537,13 +23686,14 @@ async function runSsoTokenSimulation() {
 
 // ---------------- 6. HAK AKSES MULTI-APLIKASI BERBASIS JABATAN (CENTRALIZED RBAC) ----------------
 const ORG_APPS_CONFIG = {
-  digi_active: {
+  "digi_active": {
     name: "Digi Active",
     icon: "fa-bolt",
     modules: [
-      { key: "priority", label: "Priority FAC (Monitoring Prioritas Mitra)" },
+      { key: "priority", label: "Priority FAC (Monitoring Prioritas Mitra FAC)" },
       { key: "visit", label: "Form Visit FAC (Kunjungan Regular & OVD)" },
-      { key: "onboarding", label: "Calon Mitra (Input Calon Mitra Baru)" },
+      { key: "priority_md", label: "Priority Visit MD (Monitoring Prioritas Mitra MD)" },
+      { key: "visit_md", label: "Form Visit MD (Maintain & Onboarding Mitra)" },
       { key: "pipeline", label: "Pipeline (Progres & Folder Dokumen)" },
       { key: "gps", label: "GPS Maintain (Pasang / Ganti / Cabut)" },
       { key: "fac", label: "Report GPS (Monitoring Sinyal Harian)" },
@@ -22616,6 +23766,8 @@ const DEFAULT_POSITION_PERMISSIONS = {
     // Digi Active (Akses Penuh Seluruh Modul)
     "digi_active:priority:view", "digi_active:priority:edit",
     "digi_active:visit:view", "digi_active:visit:edit",
+    "digi_active:priority_md:view", "digi_active:priority_md:edit",
+    "digi_active:visit_md:view", "digi_active:visit_md:edit",
     "digi_active:onboarding:view", "digi_active:onboarding:edit",
     "digi_active:pipeline:view", "digi_active:pipeline:edit",
     "digi_active:gps:view", "digi_active:gps:edit",
@@ -24712,13 +25864,19 @@ function filterPersonaliaHistory() {
 }
 
 async function initPersonaliaScreen() {
-  // 1. Pastikan data master posisi & unit terload untuk Bagan Pohon
+  // 1. Pastikan data master posisi, unit, level & lokasi kerja terload
   const promises = [loadPersonaliaEmployees()];
   if (!ORG_POSITIONS_DATA || ORG_POSITIONS_DATA.length === 0) {
     promises.push(loadOrgPositions());
   }
   if (!ORG_UNITS_DATA || ORG_UNITS_DATA.length === 0) {
     promises.push(loadOrgUnits());
+  }
+  if (!ORG_LEVELS_DATA || ORG_LEVELS_DATA.length === 0) {
+    promises.push(loadOrgLevels());
+  }
+  if (!ORG_WORK_LOCATIONS_DATA || ORG_WORK_LOCATIONS_DATA.length === 0) {
+    promises.push(loadWorkLocations());
   }
   await Promise.allSettled(promises);
 
@@ -25443,6 +26601,16 @@ async function openEmployeeTransactionModal(empNipOrId, initialType = null) {
   // Reset searchable input & dropdown
   clearTxEmpSelection();
 
+  // Pastikan seluruh data master organisasi (Level, Jabatan, Unit, Lokasi Kerja) sudah ter-load
+  const masterLoadPromises = [];
+  if (!ORG_LEVELS_DATA || ORG_LEVELS_DATA.length === 0) masterLoadPromises.push(loadOrgLevels());
+  if (!ORG_POSITIONS_DATA || ORG_POSITIONS_DATA.length === 0) masterLoadPromises.push(loadOrgPositions());
+  if (!ORG_UNITS_DATA || ORG_UNITS_DATA.length === 0) masterLoadPromises.push(loadOrgUnits());
+  if (!ORG_WORK_LOCATIONS_DATA || ORG_WORK_LOCATIONS_DATA.length === 0) masterLoadPromises.push(loadWorkLocations());
+  if (masterLoadPromises.length > 0) {
+    await Promise.allSettled(masterLoadPromises);
+  }
+
   // 3. Populate Work Locations & Units & Positions & Levels
   populateTxMasterDropdowns();
 
@@ -25656,7 +26824,9 @@ function populateTxMasterDropdowns() {
   });
 
   // Positions
-  const posList = (ORG_POSITIONS_DATA || []).map(p => ({ id: p.id_position, name: p.nama_jabatan, level_id: p.level_id }));
+  const posList = (ORG_POSITIONS_DATA || [])
+    .filter(p => p.is_active !== false)
+    .map(p => ({ id: p.id_position, name: p.nama_jabatan, level_id: p.level_id }));
   const posSelects = ["tx-penerimaan-position", "tx-rotasi-new-pos", "tx-promosi-new-pos", "tx-demosi-new-pos"];
   posSelects.forEach(sId => {
     const el = document.getElementById(sId);
@@ -25666,16 +26836,53 @@ function populateTxMasterDropdowns() {
     }
   });
 
-  // Levels
-  const lvlList = (ORG_LEVELS_DATA || []).map(l => ({ id: l.id_level, name: l.nama_level, rank: l.urutan_level || l.rank || 0 }));
-  const lvlSelects = ["tx-promosi-new-lvl", "tx-demosi-new-lvl"];
-  lvlSelects.forEach(sId => {
-    const el = document.getElementById(sId);
-    if (el) {
-      el.innerHTML = '<option value="">-- Pilih Level Baru --</option>' +
-        lvlList.map(l => `<option value="${l.id}">${l.name}</option>`).join("");
+  // Levels (default semua level aktif; akan difilter naik/turun saat karyawan dipilih)
+  populateTxLevelOptionsForEmployee(null);
+}
+
+function populateTxLevelOptionsForEmployee(currentLevelId) {
+  const activeLevels = (ORG_LEVELS_DATA || [])
+    .filter(l => l.is_active !== false)
+    .slice()
+    .sort((a, b) => Number(a.bobot_level ?? a.urutan_level ?? a.rank ?? 99) - Number(b.bobot_level ?? b.urutan_level ?? b.rank ?? 99));
+
+  const currentLvlObj = currentLevelId
+    ? (ORG_LEVELS_DATA || []).find(l => l.id_level === currentLevelId)
+    : null;
+  const currentBobot = currentLvlObj
+    ? Number(currentLvlObj.bobot_level ?? currentLvlObj.urutan_level ?? currentLvlObj.rank ?? NaN)
+    : NaN;
+
+  // Promosi = angka JG / bobot lebih tinggi (> currentBobot), Demosi = angka JG / bobot lebih rendah (< currentBobot)
+  const promosiLevels = !Number.isNaN(currentBobot)
+    ? activeLevels.filter(l => Number(l.bobot_level ?? l.urutan_level ?? l.rank ?? 99) > currentBobot)
+    : activeLevels;
+
+  const demosiLevels = !Number.isNaN(currentBobot)
+    ? activeLevels.filter(l => Number(l.bobot_level ?? l.urutan_level ?? l.rank ?? 99) < currentBobot)
+    : activeLevels;
+
+  const formatLabel = (l) => `${l.id_level} - ${l.nama_level}`;
+
+  const elPromosi = document.getElementById("tx-promosi-new-lvl");
+  if (elPromosi) {
+    if (!Number.isNaN(currentBobot) && promosiLevels.length === 0) {
+      elPromosi.innerHTML = '<option value="">-- Sudah di Level Tertinggi --</option>';
+    } else {
+      elPromosi.innerHTML = '<option value="">-- Pilih Level Baru --</option>' +
+        promosiLevels.map(l => `<option value="${l.id_level}">${formatLabel(l)}</option>`).join("");
     }
-  });
+  }
+
+  const elDemosi = document.getElementById("tx-demosi-new-lvl");
+  if (elDemosi) {
+    if (!Number.isNaN(currentBobot) && demosiLevels.length === 0) {
+      elDemosi.innerHTML = '<option value="">-- Sudah di Level Terendah --</option>';
+    } else {
+      elDemosi.innerHTML = '<option value="">-- Pilih Level Baru --</option>' +
+        demosiLevels.map(l => `<option value="${l.id_level}">${formatLabel(l)}</option>`).join("");
+    }
+  }
 }
 
 function resetTxStagingApprovals() {
@@ -25970,6 +27177,7 @@ async function onTxEmployeeSelected(empId) {
   if (!empId) {
     CURRENT_TX_SELECTED_EMP = null;
     document.getElementById("tx-emp-selected-summary")?.classList.add("hidden");
+    populateTxLevelOptionsForEmployee(null);
     resetTxBenefitDisplay();
     return;
   }
@@ -26047,10 +27255,13 @@ async function onTxEmployeeSelected(empId) {
     }
 
     // Compute accurate Level/Grade
+    if (!ORG_LEVELS_DATA || ORG_LEVELS_DATA.length === 0) {
+      try { await loadOrgLevels(); } catch (e) { }
+    }
     const posId = emp.position_id;
     const posObj = (ORG_POSITIONS_DATA || []).find(p => p.id_position === posId);
     let levelDisplay = "N/A";
-    const levelId = posObj?.level_id || emp.role_id;
+    const levelId = posObj?.level_id || emp.level_id || emp.role_id;
     if (levelId) {
       const levelObj = (ORG_LEVELS_DATA || []).find(l => l.id_level === levelId);
       if (levelObj) levelDisplay = `${levelObj.id_level} - ${levelObj.nama_level}`;
@@ -26058,6 +27269,11 @@ async function onTxEmployeeSelected(empId) {
     } else if (emp.role) {
       levelDisplay = emp.role;
     }
+
+    // Filter pilihan Level Berikutnya sesuai bobot karyawan saat ini (Promosi = naik, Demosi = turun)
+    populateTxLevelOptionsForEmployee(levelId);
+    populateTxPromosiPositions("");
+    populateTxDemosiPositions("");
 
     // Compute accurate Location and Unit
     const locId = emp.work_location_id;
@@ -26405,17 +27621,19 @@ function populateTxPositionsByUnit(unitId) {
 function populateTxPromosiPositions(levelId) {
   const sel = document.getElementById("tx-promosi-new-pos");
   if (!sel) return;
-  const filtered = (ORG_POSITIONS_DATA || []).filter(p => !levelId || p.level_id === levelId);
+  const activePos = (ORG_POSITIONS_DATA || []).filter(p => p.is_active !== false);
+  const filtered = activePos.filter(p => !levelId || p.level_id === levelId);
   sel.innerHTML = '<option value="">-- Pilih Jabatan Baru --</option>' +
-    (filtered.length > 0 ? filtered : ORG_POSITIONS_DATA || []).map(p => `<option value="${p.id_position}">${p.nama_jabatan}</option>`).join("");
+    (filtered.length > 0 ? filtered : activePos).map(p => `<option value="${p.id_position}">${p.nama_jabatan}</option>`).join("");
 }
 
 function populateTxDemosiPositions(levelId) {
   const sel = document.getElementById("tx-demosi-new-pos");
   if (!sel) return;
-  const filtered = (ORG_POSITIONS_DATA || []).filter(p => !levelId || p.level_id === levelId);
+  const activePos = (ORG_POSITIONS_DATA || []).filter(p => p.is_active !== false);
+  const filtered = activePos.filter(p => !levelId || p.level_id === levelId);
   sel.innerHTML = '<option value="">-- Pilih Jabatan Baru --</option>' +
-    (filtered.length > 0 ? filtered : ORG_POSITIONS_DATA || []).map(p => `<option value="${p.id_position}">${p.nama_jabatan}</option>`).join("");
+    (filtered.length > 0 ? filtered : activePos).map(p => `<option value="${p.id_position}">${p.nama_jabatan}</option>`).join("");
 }
 
 function populateTxMutasiUnits(locId) {
@@ -27058,7 +28276,7 @@ async function handleSubmitEmployeeTransaction(event) {
       // Pergerakan Posisi (Rotasi, Promosi, Demosi, Mutasi)
       prev_position_id: emp.position_id || emp.id_position || (ORG_POSITIONS_DATA || []).find(p => p.nama_jabatan === emp.jabatan)?.id_position || emp.jabatan || null,
       new_position_id: isRotasi ? (document.getElementById("tx-rotasi-new-pos")?.value || null) : (isPromosi ? (document.getElementById("tx-promosi-new-pos")?.value || null) : (isDemosi ? (document.getElementById("tx-demosi-new-pos")?.value || null) : null)),
-      prev_level_id: emp.level_id || emp.id_level || (ORG_LEVELS_DATA || []).find(l => l.nama_level === emp.level_name)?.id_level || emp.level_name || null,
+      prev_level_id: emp.level_id || emp.id_level || (ORG_POSITIONS_DATA || []).find(p => p.id_position === emp.position_id)?.level_id || (ORG_LEVELS_DATA || []).find(l => l.nama_level === emp.level_name)?.id_level || emp.level_name || null,
       new_level_id: isPromosi ? (document.getElementById("tx-promosi-new-lvl")?.value || null) : (isDemosi ? (document.getElementById("tx-demosi-new-lvl")?.value || null) : null),
       prev_location_id: emp.work_location_id || emp.work_location_name || emp.area_cover || null,
       new_location_id: isMutasi ? (document.getElementById("tx-mutasi-new-loc")?.value || null) : null,
@@ -31327,4 +32545,2172 @@ function exportPersonaliaAttendanceCSV() {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+
+// ============================================================================
+// MODUL MD: PRIORITY VISIT MD, FORM VISIT MD (MAINTAIN & ONBOARDING),
+// LIVE CAMERA ANTI-GALLERY, MULTI-CHIP TAGS & INTEGRASI RIWAYAT
+// ============================================================================
+
+let PRIORITY_MD_ACTIVE_FILTER = "ALL";
+let PRIORITY_MD_SEARCH_QUERY = "";
+
+let MD_VISIT_STATE = {
+  jenisAktivitas: "Maintain", // "Maintain" | "Onboarding"
+  jenisCalonMitra: "New",     // "New" | "Existing Database"
+  selectedDealerId: "",
+  selectedExistingOnbId: "",
+  existingOnbList: [],
+  usahaGeo: { lat: null, long: null },
+  usahaPhotoBase64: null,
+  usahaPhotoSource: "",
+  unitBaruTags: [],
+  activeContracts: [],        // [{ no_fasilitas, nopol, unit, contract_status, statuses: [] }]
+  editingContractIdx: null,
+  visitGeo: { lat: null, long: null, accuracy: null },
+  selfiePhotoBase64: null
+};
+
+let MD_LIVE_CAMERA_STREAM = null;
+let MD_LIVE_CAMERA_MODE = "selfie"; // "selfie" | "usaha"
+let MD_LIVE_CAMERA_FACING = "user"; // "user" | "environment"
+
+function onChangePipelineFinalStatus(statusVal) {
+  if (statusVal === "Penawaran") {
+    const chk = document.getElementById("modal-pipe-chk-penawaran");
+    if (chk) chk.checked = true;
+  } else if (statusVal === "Coll Doc") {
+    const chk = document.getElementById("modal-pipe-chk-colldoc");
+    if (chk) chk.checked = true;
+  } else if (statusVal === "Survey") {
+    const chk = document.getElementById("modal-pipe-chk-survey");
+    if (chk) chk.checked = true;
+  }
+  if (typeof updateModalProgressSummary === "function") updateModalProgressSummary();
+}
+
+function isOnboardingItemInUserHierarchy(item, user = CURRENT_USER) {
+  if (!item) return false;
+  if (!user) return true;
+  if (user.nip && String(item.nip) === String(user.nip)) return true;
+
+  const targetAreas = (Array.isArray(ACTIVE_USER_MD_COVER_AREAS) && ACTIVE_USER_MD_COVER_AREAS.length > 0)
+    ? ACTIVE_USER_MD_COVER_AREAS
+    : ACTIVE_USER_COVER_AREAS;
+
+  if (Array.isArray(targetAreas) && targetAreas.length > 0) {
+    const areaIds = new Set(targetAreas.map(a => a.id_area).filter(Boolean));
+    if (item.cover_area_id && areaIds.has(item.cover_area_id)) return true;
+    // Jika calon mitra belum punya cover_area_id namun berada di cabang yang sama dengan user, izinkan
+    if (!item.cover_area_id && item.cabang) {
+      return isDealerInUserCoverArea({ cabang: item.cabang }, user, "NONE");
+    }
+    return false;
+  }
+
+  return isDealerInUserCoverArea({ cabang: item.cabang || "", cover_area_id: item.cover_area_id || null }, user, "MD");
+}
+
+function isDealerVisitedByMdToday(d) {
+  if (!d) return false;
+  if (d.is_md_visited_today === true) return true;
+  if (!d.last_visit_md_date) return false;
+  const todayStr = getLocalDateString(new Date());
+  const utcToday = new Date().toISOString().slice(0, 10);
+  const lastMd = String(d.last_visit_md_date).trim();
+  return lastMd.startsWith(todayStr) || lastMd.startsWith(utcToday);
+}
+
+/**
+ * Evaluasi Skor & Level Urgensi Mitra khusus MD:
+ * - Aging Visit Dealer MD > 15 hari -> Sangat Penting (3)
+ * - Aging Visit Dealer MD > 10 hari -> Penting (2)
+ * - Aging Visit Dealer MD > 5 hari  -> Moderat (1)
+ * - Ditambah Assign Concern MD aktif (target_division = 'MD' | 'BOTH')
+ */
+function calculateMitraMdUrgency(dealer) {
+  const scoreMap = { "Sangat Penting": 3, "Penting": 2, "Moderat": 1, "Normal": 0, "NORMAL": 0 };
+  const scoreToLevel = { 3: "Sangat Penting", 2: "Penting", 1: "Moderat", 0: "Normal" };
+
+  let concernUrgency = "";
+  let concernNote = "";
+  if (dealer.dealer_md_concern) {
+    if (typeof dealer.dealer_md_concern === "string") {
+      concernUrgency = dealer.dealer_md_concern;
+    } else if (typeof dealer.dealer_md_concern === "object") {
+      concernUrgency = dealer.dealer_md_concern.urgency || "";
+      concernNote = dealer.dealer_md_concern.note || dealer.dealer_md_concern.instruksi || "";
+    }
+  }
+
+  const rawProd = String(dealer.productivity || "").trim().toLowerCase();
+  const isClosedOrDormant = rawProd.includes("closed") || rawProd.includes("dormant");
+  if (isClosedOrDormant && !concernUrgency) {
+    return { level: "Normal", score: 0, reason: "Normal (Mitra Closed / Dormant)", agingMd: Number(dealer.aging_visit_md || 0) };
+  }
+
+  if (isDealerVisitedByMdToday(dealer) && !concernUrgency) {
+    return { level: "Normal", score: 0, reason: "Selesai Visit MD Hari Ini", agingMd: 0 };
+  }
+
+  const agingMd = Number(dealer.aging_visit_md !== undefined && dealer.aging_visit_md !== null ? dealer.aging_visit_md : 0);
+  let agingScore = 0;
+  let agingReason = "Normal";
+  if (agingMd > 15) {
+    agingScore = 3;
+    agingReason = "Aging Visit Dealer MD > 15 hr";
+  } else if (agingMd > 10) {
+    agingScore = 2;
+    agingReason = "Aging Visit Dealer MD > 10 hr";
+  } else if (agingMd > 5) {
+    agingScore = 1;
+    agingReason = "Aging Visit Dealer MD > 5 hr";
+  }
+
+  let concernScore = concernUrgency ? (scoreMap[concernUrgency] || 1) : 0;
+  const finalScore = Math.max(concernScore, agingScore);
+  const finalLevel = scoreToLevel[finalScore] || "Normal";
+
+  let finalReason = "Normal";
+  if (concernScore > 0 && agingScore > 0) {
+    finalReason = `Concern MD: '${concernNote || concernUrgency}' • ${agingReason}`;
+  } else if (concernScore > 0) {
+    finalReason = `Concern MD: '${concernNote || concernUrgency}'`;
+  } else if (agingScore > 0) {
+    finalReason = agingReason;
+  }
+
+  return {
+    level: finalLevel,
+    score: finalScore,
+    reason: finalReason,
+    agingMd: agingMd
+  };
+}
+
+async function syncLatestMdVisitDatesToMemory() {
+  if (!supabaseClient || !Array.isArray(MASTER_DEALER_PRIORITY_DATA) || MASTER_DEALER_PRIORITY_DATA.length === 0) return;
+  try {
+    const { data, error } = await supabaseClient
+      .from("tr_visit_md")
+      .select("dealer_id, dealer_name, created_at")
+      .eq("jenis_aktivitas", "Maintain")
+      .order("created_at", { ascending: false })
+      .limit(1000);
+    if (error || !Array.isArray(data)) return;
+
+    const latestByName = {};
+    const latestById = {};
+    data.forEach(row => {
+      const dStr = getLocalDateString(new Date(row.created_at));
+      if (row.dealer_id && !latestById[row.dealer_id]) latestById[row.dealer_id] = dStr;
+      const nKey = String(row.dealer_name || "").trim().toLowerCase();
+      if (nKey && !latestByName[nKey]) latestByName[nKey] = dStr;
+    });
+
+    const now = new Date();
+    const todayStr = getLocalDateString(now);
+    MASTER_DEALER_PRIORITY_DATA.forEach(d => {
+      const nKey = String(d.dealer_name || "").trim().toLowerCase();
+      const logDate = (d.dealer_id && latestById[d.dealer_id]) || latestByName[nKey] || null;
+      if (logDate && (!d.last_visit_md_date || logDate > String(d.last_visit_md_date).slice(0, 10))) {
+        d.last_visit_md_date = logDate;
+      }
+      if (d.last_visit_md_date) {
+        const diffMs = now.getTime() - new Date(d.last_visit_md_date).getTime();
+        d.aging_visit_md = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+        if (String(d.last_visit_md_date).startsWith(todayStr)) {
+          d.is_md_visited_today = true;
+          d.aging_visit_md = 0;
+        }
+      }
+    });
+  } catch (e) { }
+}
+
+async function initPriorityMdScreen() {
+  await fetchUserCoverAreas("MD");
+  if (!MASTER_DEALER_PRIORITY_DATA || MASTER_DEALER_PRIORITY_DATA.length === 0) {
+    await syncMasterDataFromApi();
+  }
+  await syncLatestMdVisitDatesToMemory();
+  renderPriorityMdList();
+
+  // Background refresh agar selalu sinkron
+  Promise.all([syncMasterDataFromApi(), fetchUserCoverAreas("MD")])
+    .then(() => syncLatestMdVisitDatesToMemory())
+    .then(() => renderPriorityMdList());
+}
+
+async function refreshPriorityMdData(btn) {
+  const container = document.getElementById("priority-md-list-container");
+  if (container) {
+    container.innerHTML = '<div class="py-12 text-center text-xs text-slate-400"><i class="fa-solid fa-circle-notch fa-spin text-lg mb-2 block text-indigo-600"></i>Menyinkronkan antrean Priority Visit MD...</div>';
+  }
+  if (btn) {
+    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>';
+    btn.disabled = true;
+  }
+  try {
+    const client = getSupabaseClient();
+    if (client) await client.rpc("recalculate_all_priorities");
+  } catch (e) { }
+  await Promise.all([syncMasterDataFromApi(), fetchUserCoverAreas("MD")]);
+  await syncLatestMdVisitDatesToMemory();
+  renderPriorityMdList();
+  if (btn) {
+    btn.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i>';
+    btn.disabled = false;
+  }
+}
+
+function onPriorityMdSearchInput(val) {
+  PRIORITY_MD_SEARCH_QUERY = String(val || "").trim().toLowerCase();
+  const clearBtn = document.getElementById("priority-md-search-clear-btn");
+  if (clearBtn) clearBtn.classList.toggle("hidden", !PRIORITY_MD_SEARCH_QUERY);
+  renderPriorityMdList();
+}
+
+function clearPriorityMdSearch() {
+  PRIORITY_MD_SEARCH_QUERY = "";
+  const input = document.getElementById("priority-md-search-input");
+  if (input) {
+    input.value = "";
+    input.focus();
+  }
+  const clearBtn = document.getElementById("priority-md-search-clear-btn");
+  if (clearBtn) clearBtn.classList.add("hidden");
+  renderPriorityMdList();
+}
+
+function setPriorityMdFilter(lvl) {
+  PRIORITY_MD_ACTIVE_FILTER = lvl;
+  const btnMap = { "ALL": "pmd-filter-all", "Sangat Penting": "pmd-filter-sp", "Penting": "pmd-filter-p", "Moderat": "pmd-filter-m" };
+  Object.values(btnMap).forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.className = "flex-1 py-1.5 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold transition";
+  });
+  const activeEl = document.getElementById(btnMap[lvl]);
+  if (activeEl) activeEl.className = "flex-1 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-xs transition";
+  renderPriorityMdList();
+}
+
+function openParamMdModal() {
+  document.getElementById("modal-param-md-info")?.classList.remove("hidden");
+}
+
+function closeParamMdModal() {
+  document.getElementById("modal-param-md-info")?.classList.add("hidden");
+}
+
+function openMitraMdDetailModal(dealerId) {
+  const d = MASTER_DEALER_PRIORITY_DATA.find(item => item.dealer_id === dealerId);
+  if (!d) return;
+  const evalMd = calculateMitraMdUrgency(d);
+
+  const nameEl = document.getElementById("dtl-md-mitra-name");
+  const agingEl = document.getElementById("dtl-md-mitra-aging");
+  const reasonEl = document.getElementById("dtl-md-mitra-reason");
+  const badge = document.getElementById("dtl-md-mitra-urgency-badge");
+  const boxConcern = document.getElementById("box-dtl-md-mitra-concern");
+  const txtConcern = document.getElementById("dtl-md-mitra-concern-text");
+
+  if (nameEl) nameEl.innerText = d.dealer_name || "-";
+  if (agingEl) agingEl.innerText = `${evalMd.agingMd} Hari Sejak Kunjungan MD Terakhir`;
+  if (reasonEl) reasonEl.innerText = evalMd.reason || "Normal";
+  if (badge) {
+    badge.innerText = evalMd.level.toUpperCase();
+    badge.className = evalMd.level === "Sangat Penting"
+      ? "font-bold px-2 py-0.5 rounded text-[10px] bg-red-600 text-white inline-block mt-0.5"
+      : (evalMd.level === "Penting"
+        ? "font-bold px-2 py-0.5 rounded text-[10px] bg-orange-600 text-white inline-block mt-0.5"
+        : (evalMd.level === "Moderat"
+          ? "font-bold px-2 py-0.5 rounded text-[10px] bg-amber-500 text-white inline-block mt-0.5"
+          : "font-bold px-2 py-0.5 rounded text-[10px] bg-slate-200 text-slate-700 inline-block mt-0.5"));
+  }
+
+  if (d.dealer_md_concern) {
+    boxConcern?.classList.remove("hidden");
+    const note = typeof d.dealer_md_concern === "object" ? d.dealer_md_concern.note : d.dealer_md_concern;
+    const urg = typeof d.dealer_md_concern === "object" ? d.dealer_md_concern.urgency : "Penting";
+    if (txtConcern) txtConcern.innerText = `"${note}" (Urgensi: ${urg})`;
+  } else {
+    boxConcern?.classList.add("hidden");
+  }
+
+  document.getElementById("modal-mitra-md-detail")?.classList.remove("hidden");
+}
+
+function closeMitraMdModal() {
+  document.getElementById("modal-mitra-md-detail")?.classList.add("hidden");
+}
+
+async function startVisitMdForDealer(dealerId) {
+  await loadScreen("visit_md");
+  let retries = 0;
+  const trySelect = () => {
+    const input = document.getElementById("md-dealer-search-input");
+    if (input) {
+      const maintRadio = document.querySelector('input[name="md_jenis_aktivitas"][value="Maintain"]');
+      if (maintRadio) maintRadio.checked = true;
+      onChangeMdJenisAktivitas("Maintain");
+      selectMdDealerFromSearch(dealerId);
+    } else if (retries < 12) {
+      retries++;
+      setTimeout(trySelect, 60);
+    }
+  };
+  setTimeout(trySelect, 60);
+}
+
+function renderPriorityMdList() {
+  const container = document.getElementById("priority-md-list-container");
+  if (!container) return;
+  container.innerHTML = "";
+
+  const subTitleEl = document.getElementById("priority-md-header-subtitle");
+  if (subTitleEl) {
+    if (Array.isArray(ACTIVE_USER_MD_COVER_AREAS) && ACTIVE_USER_MD_COVER_AREAS.length > 0) {
+      const areaNames = ACTIVE_USER_MD_COVER_AREAS.map(a => a.nama_area).filter(Boolean);
+      subTitleEl.innerHTML = `<i class="fa-solid fa-map-location-dot mr-1 text-indigo-700"></i>Area MD: <strong class="text-indigo-950 font-bold">${areaNames.map(escapeHtml).join(", ")}</strong>`;
+    } else if (CURRENT_USER?.cabang) {
+      subTitleEl.innerHTML = `<i class="fa-solid fa-building mr-1 text-indigo-700"></i>Cabang: <strong class="text-indigo-950 font-bold">${escapeHtml(CURRENT_USER.cabang)}</strong>`;
+    } else {
+      subTitleEl.innerText = "Monitoring Prioritas Kunjungan Mitra (Marketing / MD)";
+    }
+  }
+
+  let computedList = (MASTER_DEALER_PRIORITY_DATA || []).map(d => {
+    const evalMd = calculateMitraMdUrgency(d);
+    const visitedMdToday = isDealerVisitedByMdToday(d);
+    const isFullyDone = visitedMdToday && !d.dealer_md_concern;
+    return {
+      ...d,
+      mdLevel: evalMd.level,
+      mdScore: evalMd.score,
+      mdReason: evalMd.reason,
+      agingMd: evalMd.agingMd,
+      visitedMdToday,
+      isMdFullyDone: isFullyDone
+    };
+  });
+
+  // Filter Cover Area khusus MD (pic_marketing_id -> fallback Cabang / Area / HO)
+  computedList = getCoveredDealersForUser(computedList, CURRENT_USER, "MD");
+
+  computedList.sort((a, b) => {
+    if (a.isMdFullyDone !== b.isMdFullyDone) return a.isMdFullyDone ? 1 : -1;
+    if (b.mdScore !== a.mdScore) return b.mdScore - a.mdScore;
+    return (Number(b.agingMd || 0)) - (Number(a.agingMd || 0));
+  });
+
+  if (!PRIORITY_MD_SEARCH_QUERY) {
+    computedList = computedList.filter(d => !d.isMdFullyDone);
+  }
+
+  if (PRIORITY_MD_ACTIVE_FILTER !== "ALL") {
+    computedList = computedList.filter(d => d.mdLevel === PRIORITY_MD_ACTIVE_FILTER);
+  } else {
+    computedList = computedList.filter(d => d.mdLevel !== "Normal" && (d.mdScore || 0) > 0);
+  }
+
+  if (PRIORITY_MD_SEARCH_QUERY) {
+    const q = PRIORITY_MD_SEARCH_QUERY;
+    computedList = computedList.filter(d =>
+      String(d.dealer_name || "").toLowerCase().includes(q) ||
+      String(d.cabang || "").toLowerCase().includes(q) ||
+      String(d.area_cover || "").toLowerCase().includes(q)
+    );
+  }
+
+  if (computedList.length === 0) {
+    const isSearching = !!PRIORITY_MD_SEARCH_QUERY;
+    let userAreaLabel = "Semua Area";
+    if (Array.isArray(ACTIVE_USER_MD_COVER_AREAS) && ACTIVE_USER_MD_COVER_AREAS.length > 0) {
+      userAreaLabel = "Area " + ACTIVE_USER_MD_COVER_AREAS.map(a => a.nama_area).filter(Boolean).join(", ");
+    } else if (CURRENT_USER?.cabang) {
+      userAreaLabel = `Cabang ${CURRENT_USER.cabang}`;
+    }
+    const filterText = isSearching
+      ? `Pencarian "${PRIORITY_MD_SEARCH_QUERY}"`
+      : (PRIORITY_MD_ACTIVE_FILTER === "ALL" ? `Prioritas MD Aktif (${userAreaLabel})` : `Level "${PRIORITY_MD_ACTIVE_FILTER}" (${userAreaLabel})`);
+    container.innerHTML = `
+      <div class="p-8 bg-white rounded-2xl border border-slate-200 text-center text-xs text-slate-400 space-y-2">
+        <div class="w-12 h-12 rounded-2xl ${isSearching ? 'bg-indigo-50 text-indigo-600' : 'bg-emerald-50 text-emerald-600'} flex items-center justify-center text-xl mx-auto mb-1">
+          <i class="fa-solid ${isSearching ? 'fa-magnifying-glass' : 'fa-circle-check'}"></i>
+        </div>
+        <p class="font-bold text-sm text-slate-800">Tidak ada mitra prioritas untuk ${escapeHtml(filterText)}</p>
+        <p class="text-[11px] text-slate-400 max-w-xs mx-auto">${isSearching ? 'Periksa kembali ejaan nama mitra atau cabang.' : `Seluruh mitra di wilayah Anda (${escapeHtml(userAreaLabel)}) telah dikunjungi sesuai jadwal.`}</p>
+      </div>
+    `;
+    return;
+  }
+
+  const urgencyPillStyles = {
+    "Sangat Penting": "bg-red-600 text-white",
+    "Penting": "bg-orange-600 text-white",
+    "Moderat": "bg-amber-500 text-white",
+    "Normal": "bg-slate-200 text-slate-700"
+  };
+
+  computedList.forEach(d => {
+    const card = document.createElement("div");
+    card.className = "bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2.5 hover:border-indigo-300 transition";
+
+    const liveUnitsCount = (d.units || []).filter(u => String(u.contract_status || "").toUpperCase().includes("LIVE")).length;
+    const houseBtnClass = `${urgencyPillStyles[d.mdLevel] || urgencyPillStyles["Normal"]} shadow-xs`;
+    const statusPill = d.isMdFullyDone
+      ? `<span class="text-[8px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0 inline-flex items-center"><i class="fa-solid fa-circle-check mr-1 text-[7px]"></i>Selesai Hari Ini</span>`
+      : "";
+
+    const visitBtn = d.isMdFullyDone
+      ? `<button type="button" onclick="startVisitMdForDealer('${d.dealer_id}')" class="px-2 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition flex items-center space-x-1">
+          <i class="fa-solid fa-rotate-right text-[9px]"></i>
+          <span>Re-visit</span>
+        </button>`
+      : `<button type="button" onclick="startVisitMdForDealer('${d.dealer_id}')" class="px-2.5 py-1.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-[10px] font-bold shadow-xs transition flex items-center space-x-1 active:scale-95">
+          <i class="fa-solid fa-location-arrow text-[9px]"></i>
+          <span>Visit MD</span>
+        </button>`;
+
+    card.innerHTML = `
+      <div class="min-w-0 flex-1">
+        <h4 class="font-bold text-xs sm:text-sm text-slate-900 truncate leading-tight">${escapeHtml(d.dealer_name)}</h4>
+        <div class="flex items-center space-x-1.5 flex-wrap gap-y-1 mt-1">
+          <span class="text-[10px] text-slate-500 font-medium">${escapeHtml(d.cabang || "-")}</span>
+          ${d.area_cover ? `<span class="text-[9px] font-semibold text-indigo-800 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">Area: ${escapeHtml(d.area_cover)}</span>` : ''}
+          <span class="text-[8px] font-bold px-1.5 py-0.5 rounded-md ${urgencyPillStyles[d.mdLevel] || urgencyPillStyles["Normal"]} uppercase shrink-0">${escapeHtml(d.mdLevel)}</span>
+          <span class="text-[9px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">Aging MD: ${d.agingMd} hr</span>
+          ${d.dealer_md_concern ? `<span class="text-[8px] font-bold px-1.5 py-0.5 rounded-md bg-purple-100 text-purple-800 border border-purple-200">Concern</span>` : ''}
+          ${statusPill}
+          ${liveUnitsCount > 0 ? `<span class="text-[9px] text-slate-400 font-medium">• ${liveUnitsCount} Kontrak Aktif</span>` : ''}
+        </div>
+      </div>
+
+      <div class="flex items-center space-x-1.5 shrink-0">
+        <button type="button" onclick="openMitraMdDetailModal('${d.dealer_id}')" title="Detail Pemicu Mitra MD" class="w-7 h-7 rounded-xl flex items-center justify-center text-xs transition active:scale-95 ${houseBtnClass}">
+          <i class="fa-solid fa-store text-[10px]"></i>
+        </button>
+        ${visitBtn}
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+// ============================================================================
+// CONTROLLER FORM VISIT MD (SEGMEN 1 s/d SEGMEN 6)
+// ============================================================================
+async function initVisitMdScreen(defaultToOnboarding = false) {
+  stopMdLiveCameraStream();
+  MD_VISIT_STATE = {
+    jenisAktivitas: defaultToOnboarding ? "Onboarding" : "Maintain",
+    jenisCalonMitra: "New",
+    selectedDealerId: "",
+    selectedExistingOnbId: "",
+    existingOnbList: [],
+    usahaGeo: { lat: null, long: null },
+    usahaPhotoBase64: null,
+    usahaPhotoSource: "",
+    unitBaruTags: [],
+    activeContracts: [],
+    editingContractIdx: null,
+    visitGeo: { lat: null, long: null, accuracy: null },
+    selfiePhotoBase64: null
+  };
+
+  await fetchUserCoverAreas("MD");
+  if (!MASTER_DEALER_PRIORITY_DATA || MASTER_DEALER_PRIORITY_DATA.length === 0) {
+    await syncMasterDataFromApi();
+  }
+  await syncLatestMdVisitDatesToMemory();
+
+  // Tampilkan badge area cover MD
+  const badgeEl = document.getElementById("visit-md-cover-area-badge");
+  if (badgeEl) {
+    if (Array.isArray(ACTIVE_USER_MD_COVER_AREAS) && ACTIVE_USER_MD_COVER_AREAS.length > 0) {
+      badgeEl.innerText = "Area MD: " + ACTIVE_USER_MD_COVER_AREAS.map(a => a.nama_area).join(", ");
+      badgeEl.classList.remove("hidden");
+    } else if (CURRENT_USER?.cabang) {
+      badgeEl.innerText = CURRENT_USER.cabang;
+      badgeEl.classList.remove("hidden");
+    }
+  }
+
+  populateVisitMdDealerOptions();
+  loadVisitMdExistingOnboardingOptions();
+  renderMdUnitBaruChips();
+
+  if (defaultToOnboarding) {
+    const onbRadio = document.querySelector('input[name="md_jenis_aktivitas"][value="Onboarding"]');
+    if (onbRadio) onbRadio.checked = true;
+    onChangeMdJenisAktivitas("Onboarding");
+  } else {
+    onChangeMdJenisAktivitas("Maintain");
+  }
+
+  refreshMdVisitGeolocation();
+
+  // Click-outside dropdown listeners
+  if (!window._mdVisitDropdownOutsideAttached) {
+    window._mdVisitDropdownOutsideAttached = true;
+    document.addEventListener("click", (e) => {
+      const dWrap = document.getElementById("md-dealer-search-wrapper");
+      const dMenu = document.getElementById("md-dealer-search-dropdown");
+      if (dWrap && dMenu && !dWrap.contains(e.target)) dMenu.classList.add("hidden");
+
+      const oWrap = document.getElementById("md-existing-onb-search-wrapper");
+      const oMenu = document.getElementById("md-existing-onb-dropdown");
+      if (oWrap && oMenu && !oWrap.contains(e.target)) oMenu.classList.add("hidden");
+    });
+  }
+}
+
+function onChangeMdJenisAktivitas(val) {
+  MD_VISIT_STATE.jenisAktivitas = val === "Onboarding" ? "Onboarding" : "Maintain";
+  const isMaintain = MD_VISIT_STATE.jenisAktivitas === "Maintain";
+
+  document.getElementById("md-seg1-box-maintain")?.classList.toggle("hidden", !isMaintain);
+  document.getElementById("md-seg1-box-onboarding")?.classList.toggle("hidden", isMaintain);
+  document.getElementById("md-segment-4-maintain-info")?.classList.toggle("hidden", !isMaintain);
+  document.getElementById("md-segment-5-kontrak-aktif")?.classList.toggle("hidden", !isMaintain);
+
+  if (isMaintain) {
+    document.getElementById("md-segment-2-new-onb")?.classList.add("hidden");
+    document.getElementById("md-segment-3-onb-progress")?.classList.add("hidden");
+  } else {
+    document.getElementById("md-segment-3-onb-progress")?.classList.remove("hidden");
+    const calonRadio = document.querySelector('input[name="md_jenis_calon_mitra"]:checked');
+    onChangeMdJenisCalonMitra(calonRadio ? calonRadio.value : "New");
+  }
+}
+
+function onChangeMdJenisCalonMitra(val) {
+  MD_VISIT_STATE.jenisCalonMitra = val === "Existing Database" ? "Existing Database" : "New";
+  const isNew = MD_VISIT_STATE.jenisCalonMitra === "New";
+
+  if (MD_VISIT_STATE.jenisAktivitas === "Onboarding") {
+    document.getElementById("md-segment-2-new-onb")?.classList.toggle("hidden", !isNew);
+    document.getElementById("md-seg1-box-existing-db")?.classList.toggle("hidden", isNew);
+    if (!isNew && (!MD_VISIT_STATE.existingOnbList || MD_VISIT_STATE.existingOnbList.length === 0)) {
+      loadVisitMdExistingOnboardingOptions();
+    }
+  }
+}
+
+// ---------------- SEGMEN 1A: SEARCHABLE DROPDOWN NAMA MITRA (MAINTAIN) ----------------
+function populateVisitMdDealerOptions() {
+  const sel = document.getElementById("md-input-dealer");
+  if (!sel) return;
+  sel.innerHTML = '<option value="">-- Pilih Mitra --</option>';
+
+  const coveredDealers = getCoveredDealersForUser(MASTER_DEALER_PRIORITY_DATA, CURRENT_USER, "MD");
+  coveredDealers.forEach(d => {
+    const opt = document.createElement("option");
+    opt.value = d.dealer_id;
+    opt.innerText = `${d.dealer_name} (${d.cabang || "-"})`;
+    sel.appendChild(opt);
+  });
+  renderMdDealerSearchDropdown("");
+}
+
+function openMdDealerSearchDropdown() {
+  const menu = document.getElementById("md-dealer-search-dropdown");
+  const inp = document.getElementById("md-dealer-search-input");
+  if (!menu) return;
+  renderMdDealerSearchDropdown(inp ? inp.value : "");
+  menu.classList.remove("hidden");
+}
+
+function onMdDealerSearchInputBlur() {
+  setTimeout(() => {
+    document.getElementById("md-dealer-search-dropdown")?.classList.add("hidden");
+  }, 200);
+}
+
+function filterMdDealerSearchOptions(query) {
+  document.getElementById("md-dealer-search-clear-btn")?.classList.toggle("hidden", !query);
+  document.getElementById("md-dealer-search-chevron")?.classList.toggle("hidden", !!query);
+  if (!query) {
+    const sel = document.getElementById("md-input-dealer");
+    if (sel) sel.value = "";
+    MD_VISIT_STATE.selectedDealerId = "";
+  }
+  renderMdDealerSearchDropdown(query);
+  document.getElementById("md-dealer-search-dropdown")?.classList.remove("hidden");
+}
+
+function renderMdDealerSearchDropdown(query = "") {
+  const dropdown = document.getElementById("md-dealer-search-dropdown");
+  if (!dropdown) return;
+  const q = String(query || "").trim().toLowerCase();
+  const coveredDealers = getCoveredDealersForUser(MASTER_DEALER_PRIORITY_DATA, CURRENT_USER, "MD");
+
+  const exactSelected = coveredDealers.some(d => `${d.dealer_name} (${d.cabang || "-"})`.toLowerCase() === q);
+  const filtered = coveredDealers.filter(d => {
+    if (!q || exactSelected) return true;
+    return String(d.dealer_name || "").toLowerCase().includes(q)
+      || String(d.cabang || "").toLowerCase().includes(q)
+      || String(d.area_cover || "").toLowerCase().includes(q);
+  });
+
+  dropdown.innerHTML = "";
+  if (filtered.length === 0) {
+    dropdown.innerHTML = '<div class="p-3 text-center text-xs text-slate-400">Tidak ada mitra yang cocok di cover area Anda</div>';
+    return;
+  }
+
+  const badgeColors = {
+    "Sangat Penting": "bg-red-100 text-red-700 border-red-200",
+    "Penting": "bg-orange-100 text-orange-700 border-orange-200",
+    "Moderat": "bg-amber-100 text-amber-700 border-amber-200",
+    "Normal": "bg-slate-100 text-slate-600 border-slate-200"
+  };
+
+  filtered.forEach(d => {
+    const evalMd = calculateMitraMdUrgency(d);
+    const el = document.createElement("div");
+    el.className = "p-2.5 hover:bg-indigo-50 cursor-pointer flex items-center justify-between gap-2 text-xs transition";
+    el.onmousedown = (e) => {
+      e.preventDefault();
+      selectMdDealerFromSearch(d.dealer_id);
+    };
+    el.innerHTML = `
+      <div class="min-w-0 flex-1">
+        <div class="font-bold text-slate-900 truncate">${escapeHtml(d.dealer_name)}</div>
+        <div class="text-[10px] text-slate-500 flex items-center space-x-1.5 mt-0.5">
+          <span>${escapeHtml(d.cabang || "-")}</span>
+          <span>•</span>
+          <span>Aging MD: ${evalMd.agingMd} hr</span>
+        </div>
+      </div>
+      <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${badgeColors[evalMd.level] || badgeColors["Normal"]} shrink-0 uppercase">${escapeHtml(evalMd.level)}</span>
+    `;
+    dropdown.appendChild(el);
+  });
+}
+
+function selectMdDealerFromSearch(dealerId) {
+  const d = MASTER_DEALER_PRIORITY_DATA.find(item => item.dealer_id === dealerId);
+  if (!d) return;
+  MD_VISIT_STATE.selectedDealerId = d.dealer_id;
+  const sel = document.getElementById("md-input-dealer");
+  const inp = document.getElementById("md-dealer-search-input");
+  if (sel) sel.value = d.dealer_id;
+  if (inp) inp.value = `${d.dealer_name} (${d.cabang || "-"})`;
+
+  document.getElementById("md-dealer-search-clear-btn")?.classList.remove("hidden");
+  document.getElementById("md-dealer-search-chevron")?.classList.add("hidden");
+  document.getElementById("md-dealer-search-dropdown")?.classList.add("hidden");
+
+  onMdDealerSelected(d.dealer_id);
+}
+
+function clearMdDealerSearchSelection() {
+  MD_VISIT_STATE.selectedDealerId = "";
+  const sel = document.getElementById("md-input-dealer");
+  const inp = document.getElementById("md-dealer-search-input");
+  if (sel) sel.value = "";
+  if (inp) {
+    inp.value = "";
+    inp.focus();
+  }
+  document.getElementById("md-dealer-search-clear-btn")?.classList.add("hidden");
+  document.getElementById("md-dealer-search-chevron")?.classList.remove("hidden");
+  onMdDealerSelected("");
+  openMdDealerSearchDropdown();
+}
+
+function onMdDealerSelected(dealerId) {
+  const boxConcern = document.getElementById("md-box-concern-prioritas");
+  const txtConcern = document.getElementById("md-text-concern-display");
+  const emptyFacBox = document.getElementById("md-box-empty-facility");
+  const unitListBox = document.getElementById("md-container-unit-list");
+  const countBadge = document.getElementById("md-unit-count-badge");
+
+  if (!dealerId) {
+    boxConcern?.classList.add("hidden");
+    MD_VISIT_STATE.activeContracts = [];
+    if (countBadge) countBadge.innerText = "0 Kontrak";
+    if (emptyFacBox) {
+      emptyFacBox.innerText = "Pilih mitra terlebih dahulu untuk memuat daftar kontrak aktif.";
+      emptyFacBox.classList.remove("hidden");
+    }
+    unitListBox?.classList.add("hidden");
+    return;
+  }
+
+  const d = MASTER_DEALER_PRIORITY_DATA.find(item => item.dealer_id === dealerId);
+  if (!d) return;
+
+  // 1. Tampilkan box concern / prioritas MD jika ada
+  const evalMd = calculateMitraMdUrgency(d);
+  if (evalMd.score > 0 || d.dealer_md_concern) {
+    const lines = [];
+    lines.push(`• Level Prioritas MD: ${evalMd.level} (Aging MD: ${evalMd.agingMd} hari)`);
+    if (d.dealer_md_concern) {
+      const cNote = typeof d.dealer_md_concern === "object" ? d.dealer_md_concern.note : d.dealer_md_concern;
+      lines.push(`• Instruksi Concern MD: "${cNote}"`);
+    } else if (evalMd.reason && evalMd.reason !== "Normal") {
+      lines.push(`• Pemicu: ${evalMd.reason}`);
+    }
+    if (txtConcern) txtConcern.innerText = lines.join("\n");
+    boxConcern?.classList.remove("hidden");
+  } else {
+    boxConcern?.classList.add("hidden");
+  }
+
+  // 2. Muat daftar kontrak aktif (LIVE / EXTEND) ke Segmen 5
+  const liveUnits = (d.units || []).filter(u => {
+    const st = String(u.contract_status || "").toUpperCase();
+    return st.includes("LIVE") || st.includes("EXTEND");
+  });
+
+  MD_VISIT_STATE.activeContracts = liveUnits.map(u => ({
+    no_fasilitas: u.no_fasilitas || "",
+    nopol: u.nopol || "-",
+    unit: u.unit || "Kendaraan",
+    contract_status: u.contract_status || "LIVE",
+    jto_date: u.jto_date || null,
+    statuses: []
+  }));
+
+  renderMdActiveContractsList();
+}
+
+// ---------------- SEGMEN 1B: SEARCHABLE DROPDOWN EXISTING CALON MITRA ----------------
+async function loadVisitMdExistingOnboardingOptions() {
+  if (!supabaseClient) return;
+  try {
+    const [resOnb, resEmp] = await Promise.all([
+      supabaseClient.from("tr_onboarding_log").select("*").order("created_at", { ascending: false }).limit(500),
+      supabaseClient.from("hr_employees").select("nip, location_id, hr_organization_units(nama_unit)").limit(1000)
+    ]);
+    if (resOnb.error) return;
+
+    const empCabang = {};
+    (resEmp.data || []).forEach(e => {
+      if (e.nip) empCabang[e.nip] = e.hr_organization_units?.nama_unit || e.location_id || "";
+    });
+
+    const activeStageSet = new Set(["Penawaran", "Coll Doc", "Survey"]);
+    const seenNames = new Set();
+    const eligible = [];
+
+    (resOnb.data || []).forEach(row => {
+      const parsed = parseOnboardingRecord(row);
+      if (!parsed.cabang && parsed.nip && empCabang[parsed.nip]) {
+        parsed.cabang = empCabang[parsed.nip];
+      }
+      // Hanya status Penawaran / Coll Doc / Survey (Bukan Done / Cancel)
+      if (!activeStageSet.has(parsed.statusPipeline)) return;
+      // Filter bertingkat sesuai Cover Area / Cabang / Area / HO
+      if (!isOnboardingItemInUserHierarchy(parsed, CURRENT_USER)) return;
+
+      const dedupKey = `${String(parsed.namaUsaha || "").trim().toLowerCase()}|${String(parsed.namaPemohon || "").trim().toLowerCase()}`;
+      if (seenNames.has(dedupKey)) return;
+      seenNames.add(dedupKey);
+      eligible.push(parsed);
+    });
+
+    MD_VISIT_STATE.existingOnbList = eligible;
+
+    const countBadge = document.getElementById("md-existing-onb-count-badge");
+    if (countBadge) countBadge.innerText = `${eligible.length} On-Process`;
+
+    const sel = document.getElementById("md-select-existing-onb");
+    if (sel) {
+      sel.innerHTML = '<option value="">-- Pilih Calon Mitra --</option>';
+      eligible.forEach(item => {
+        const opt = document.createElement("option");
+        opt.value = item.id;
+        opt.innerText = `${item.namaUsaha} - ${item.namaPemohon}`;
+        sel.appendChild(opt);
+      });
+    }
+    renderMdExistingOnbDropdown("");
+  } catch (err) {
+    console.warn("[loadVisitMdExistingOnboardingOptions] warning:", err);
+  }
+}
+
+function openMdExistingOnbDropdown() {
+  const menu = document.getElementById("md-existing-onb-dropdown");
+  const inp = document.getElementById("md-existing-onb-search-input");
+  if (!menu) return;
+  renderMdExistingOnbDropdown(inp ? inp.value : "");
+  menu.classList.remove("hidden");
+}
+
+function onMdExistingOnbBlur() {
+  setTimeout(() => {
+    document.getElementById("md-existing-onb-dropdown")?.classList.add("hidden");
+  }, 200);
+}
+
+function filterMdExistingOnbOptions(query) {
+  document.getElementById("md-existing-onb-clear-btn")?.classList.toggle("hidden", !query);
+  document.getElementById("md-existing-onb-chevron")?.classList.toggle("hidden", !!query);
+  if (!query) {
+    MD_VISIT_STATE.selectedExistingOnbId = "";
+    const sel = document.getElementById("md-select-existing-onb");
+    if (sel) sel.value = "";
+    document.getElementById("md-existing-onb-preview")?.classList.add("hidden");
+  }
+  renderMdExistingOnbDropdown(query);
+  document.getElementById("md-existing-onb-dropdown")?.classList.remove("hidden");
+}
+
+function renderMdExistingOnbDropdown(query = "") {
+  const dropdown = document.getElementById("md-existing-onb-dropdown");
+  if (!dropdown) return;
+  const q = String(query || "").trim().toLowerCase();
+  const list = MD_VISIT_STATE.existingOnbList || [];
+
+  const exactSelected = list.some(item => `${item.namaUsaha} (${item.namaPemohon})`.toLowerCase() === q);
+  const filtered = list.filter(item => {
+    if (!q || exactSelected) return true;
+    return String(item.namaUsaha || "").toLowerCase().includes(q)
+      || String(item.namaPemohon || "").toLowerCase().includes(q)
+      || String(item.cabang || "").toLowerCase().includes(q)
+      || String(item.statusPipeline || "").toLowerCase().includes(q);
+  });
+
+  dropdown.innerHTML = "";
+  if (filtered.length === 0) {
+    dropdown.innerHTML = '<div class="p-3 text-center text-xs text-slate-400">Tidak ada calon mitra berstatus Penawaran / Coll Doc / Survey di cakupan Anda</div>';
+    return;
+  }
+
+  filtered.forEach(item => {
+    const el = document.createElement("div");
+    el.className = "p-2.5 hover:bg-teal-50 cursor-pointer flex items-center justify-between gap-2 text-xs transition";
+    el.onmousedown = (e) => {
+      e.preventDefault();
+      selectMdExistingOnbFromSearch(item.id);
+    };
+    el.innerHTML = `
+      <div class="min-w-0 flex-1">
+        <div class="font-bold text-slate-900 truncate">${escapeHtml(item.namaUsaha)}</div>
+        <div class="text-[10px] text-slate-500 truncate mt-0.5">PJ: ${escapeHtml(item.namaPemohon)}${item.cabang ? ` • ${escapeHtml(item.cabang)}` : ""}</div>
+      </div>
+      <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-200 shrink-0">${escapeHtml(item.statusPipeline)}</span>
+    `;
+    dropdown.appendChild(el);
+  });
+}
+
+function selectMdExistingOnbFromSearch(onbId) {
+  const item = (MD_VISIT_STATE.existingOnbList || []).find(i => i.id === onbId);
+  if (!item) return;
+
+  MD_VISIT_STATE.selectedExistingOnbId = item.id;
+  const sel = document.getElementById("md-select-existing-onb");
+  const inp = document.getElementById("md-existing-onb-search-input");
+  if (sel) sel.value = item.id;
+  if (inp) inp.value = `${item.namaUsaha} (${item.namaPemohon})`;
+
+  document.getElementById("md-existing-onb-clear-btn")?.classList.remove("hidden");
+  document.getElementById("md-existing-onb-chevron")?.classList.add("hidden");
+  document.getElementById("md-existing-onb-dropdown")?.classList.add("hidden");
+
+  onSelectMdExistingOnb(item.id);
+}
+
+function clearMdExistingOnbSelection() {
+  MD_VISIT_STATE.selectedExistingOnbId = "";
+  const sel = document.getElementById("md-select-existing-onb");
+  const inp = document.getElementById("md-existing-onb-search-input");
+  if (sel) sel.value = "";
+  if (inp) {
+    inp.value = "";
+    inp.focus();
+  }
+  document.getElementById("md-existing-onb-clear-btn")?.classList.add("hidden");
+  document.getElementById("md-existing-onb-chevron")?.classList.remove("hidden");
+  document.getElementById("md-existing-onb-preview")?.classList.add("hidden");
+  openMdExistingOnbDropdown();
+}
+
+function onSelectMdExistingOnb(onbId) {
+  const preview = document.getElementById("md-existing-onb-preview");
+  if (!onbId) {
+    preview?.classList.add("hidden");
+    return;
+  }
+  const item = (MD_VISIT_STATE.existingOnbList || []).find(i => i.id === onbId);
+  if (!item) return;
+
+  const uEl = document.getElementById("md-prev-onb-usaha");
+  const pEl = document.getElementById("md-prev-onb-pj");
+  const sEl = document.getElementById("md-prev-onb-stage");
+  const picEl = document.getElementById("md-prev-onb-pic");
+  if (uEl) uEl.innerText = item.namaUsaha || "-";
+  if (pEl) pEl.innerText = `Penanggung Jawab: ${item.namaPemohon || "-"}`;
+  if (sEl) sEl.innerText = item.statusPipeline || "Penawaran";
+  if (picEl) picEl.innerText = `PIC Terakhir: ${item.nip || "-"}${item.cabang ? ` • ${item.cabang}` : ""}`;
+  preview?.classList.remove("hidden");
+
+  // Preselect Tujuan Kunjungan sesuai stage aktif calon mitra
+  if (["Penawaran", "Coll Doc", "Survey"].includes(item.statusPipeline)) {
+    document.querySelectorAll('input[name="md_tujuan_kunjungan"]').forEach(chk => {
+      chk.checked = (chk.value === item.statusPipeline);
+    });
+  }
+}
+
+// ---------------- SEGMEN 2: GEO LOCATION & FOTO TEMPAT USAHA ----------------
+function tagMdUsahaGeolocation() {
+  const badge = document.getElementById("md-usaha-geo-badge");
+  const disp = document.getElementById("md-usaha-geo-display");
+  if (!navigator.geolocation) {
+    alert("Perangkat Anda tidak mendukung Geolocation GPS.");
+    return;
+  }
+  if (badge) {
+    badge.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-amber-100 text-amber-800 border border-amber-300";
+    badge.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-0.5"></i> Mengambil...';
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      MD_VISIT_STATE.usahaGeo = {
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        long: Number(pos.coords.longitude.toFixed(6))
+      };
+      if (badge) {
+        badge.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-100 text-emerald-800 border border-emerald-300";
+        badge.innerHTML = '<i class="fa-solid fa-check mr-0.5"></i> Terkunci';
+      }
+      if (disp) disp.innerText = `${MD_VISIT_STATE.usahaGeo.lat}, ${MD_VISIT_STATE.usahaGeo.long}`;
+    },
+    (err) => {
+      console.warn("[tagMdUsahaGeolocation] error:", err);
+      if (badge) {
+        badge.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-rose-100 text-rose-700 border border-rose-200";
+        badge.innerText = "Gagal GPS";
+      }
+      alert("Gagal mengambil koordinat GPS. Pastikan lokasi HP menyala dan browser diberi izin lokasi.");
+    },
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+  );
+}
+
+async function handleMdUsahaPhotoFile(input, sourceLabel = "Galeri") {
+  if (!input.files || !input.files[0]) return;
+  try {
+    const base64 = await compressImage(input.files[0], 1200, 0.78);
+    setMdUsahaPhotoPreview(base64, sourceLabel);
+  } catch (err) {
+    alert("Gagal memproses foto tempat usaha.");
+  } finally {
+    input.value = "";
+  }
+}
+
+function setMdUsahaPhotoPreview(base64, sourceLabel = "Kamera") {
+  MD_VISIT_STATE.usahaPhotoBase64 = base64;
+  MD_VISIT_STATE.usahaPhotoSource = sourceLabel;
+  const img = document.getElementById("img-md-usaha-preview");
+  const lbl = document.getElementById("md-usaha-photo-source-label");
+  if (img) img.src = base64;
+  if (lbl) lbl.innerText = `Foto Tempat Usaha (${sourceLabel})`;
+  document.getElementById("md-usaha-photo-buttons")?.classList.add("hidden");
+  document.getElementById("md-usaha-photo-preview-card")?.classList.remove("hidden");
+}
+
+function removeMdUsahaPhoto() {
+  MD_VISIT_STATE.usahaPhotoBase64 = null;
+  MD_VISIT_STATE.usahaPhotoSource = "";
+  const img = document.getElementById("img-md-usaha-preview");
+  if (img) img.src = "";
+  document.getElementById("md-usaha-photo-preview-card")?.classList.add("hidden");
+  document.getElementById("md-usaha-photo-buttons")?.classList.remove("hidden");
+}
+
+// ---------------- SEGMEN 4: MAINTAIN INFO, MULTI-CHIP TAGS & POTENSI SALES ----------------
+function toggleMdSegmen4NoInfo(checked) {
+  document.getElementById("md-box-seg4-fields")?.classList.toggle("hidden", checked);
+  document.getElementById("md-box-seg4-no-info-notice")?.classList.toggle("hidden", !checked);
+}
+
+function onChangeMdPotensiSalesChecklist() {
+  const isLainnya = Boolean(document.getElementById("md-potensi-sales-chk-lainnya")?.checked);
+  document.getElementById("md-box-potensi-lainnya")?.classList.toggle("hidden", !isLainnya);
+  if (isLainnya) {
+    document.getElementById("md-input-potensi-lainnya")?.focus();
+  }
+}
+
+function handleMdUnitBaruKeyDown(e) {
+  if (e.key === "Enter" || e.key === "," || e.key === ";") {
+    e.preventDefault();
+    commitPendingMdUnitBaruTag();
+  } else if (e.key === "Backspace") {
+    const inp = document.getElementById("md-unit-baru-input");
+    if (inp && inp.value === "" && MD_VISIT_STATE.unitBaruTags.length > 0) {
+      MD_VISIT_STATE.unitBaruTags.pop();
+      renderMdUnitBaruChips();
+    }
+  }
+}
+
+function commitPendingMdUnitBaruTag() {
+  const inp = document.getElementById("md-unit-baru-input");
+  if (!inp) return;
+  const raw = inp.value.trim();
+  if (!raw) return;
+
+  const parts = raw.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+  parts.forEach(p => {
+    if (!MD_VISIT_STATE.unitBaruTags.some(existing => existing.toLowerCase() === p.toLowerCase())) {
+      MD_VISIT_STATE.unitBaruTags.push(p);
+    }
+  });
+  inp.value = "";
+  renderMdUnitBaruChips();
+}
+
+function removeMdUnitBaruTag(idx) {
+  MD_VISIT_STATE.unitBaruTags.splice(idx, 1);
+  renderMdUnitBaruChips();
+}
+
+function renderMdUnitBaruChips() {
+  const container = document.getElementById("md-unit-baru-chips");
+  const badge = document.getElementById("md-unit-baru-count");
+  if (badge) badge.innerText = `${MD_VISIT_STATE.unitBaruTags.length} Unit`;
+  if (!container) return;
+
+  container.innerHTML = MD_VISIT_STATE.unitBaruTags.map((tag, idx) => `
+    <span class="inline-flex items-center space-x-1.5 bg-indigo-100 text-indigo-900 border border-indigo-300 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-2xs">
+      <i class="fa-solid fa-car text-[9px] text-indigo-600"></i>
+      <span>${escapeHtml(tag)}</span>
+      <button type="button" onclick="event.stopPropagation(); removeMdUnitBaruTag(${idx})" class="text-indigo-500 hover:text-rose-600 ml-0.5 focus:outline-none" title="Hapus">
+        <i class="fa-solid fa-circle-xmark text-xs"></i>
+      </button>
+    </span>
+  `).join("");
+}
+
+// ---------------- SEGMEN 5: KONTRAK AKTIF & POP-UP STATUS ASET ----------------
+function toggleMdSegmen5NoInfo(checked) {
+  document.getElementById("md-box-seg5-content")?.classList.toggle("hidden", checked);
+  document.getElementById("md-box-seg5-no-info-notice")?.classList.toggle("hidden", !checked);
+}
+
+function renderMdActiveContractsList() {
+  const emptyBox = document.getElementById("md-box-empty-facility");
+  const listContainer = document.getElementById("md-container-unit-list");
+  const countBadge = document.getElementById("md-unit-count-badge");
+  const units = MD_VISIT_STATE.activeContracts || [];
+
+  if (countBadge) countBadge.innerText = `${units.length} Kontrak`;
+  if (!listContainer || !emptyBox) return;
+
+  if (units.length === 0) {
+    emptyBox.innerText = "Tidak ada kontrak/fasilitas aktif (LIVE) pada mitra ini.";
+    emptyBox.classList.remove("hidden");
+    listContainer.classList.add("hidden");
+    listContainer.innerHTML = "";
+    return;
+  }
+
+  emptyBox.classList.add("hidden");
+  listContainer.classList.remove("hidden");
+
+  listContainer.innerHTML = units.map((u, idx) => {
+    const hasInfo = Array.isArray(u.statuses) && u.statuses.length > 0;
+    const statusPills = hasInfo
+      ? `<div class="flex flex-wrap gap-1 mt-1.5">${u.statuses.map(st => `<span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">${escapeHtml(st)}</span>`).join("")}</div>`
+      : `<div class="text-[10px] text-slate-400 mt-1">Klik untuk input status aset aktif (opsional)</div>`;
+
+    return `
+      <div onclick="openMdUnitStatusModal(${idx})" class="p-3 rounded-xl border ${hasInfo ? 'border-emerald-400 bg-emerald-50/30' : 'border-slate-200 bg-slate-50 hover:border-indigo-400 hover:bg-white'} cursor-pointer transition flex items-center justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center space-x-2">
+            <span class="font-bold text-xs text-slate-900">${escapeHtml(u.nopol)}</span>
+            <span class="text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded bg-slate-200/70 text-slate-700">${escapeHtml(u.no_fasilitas || "-")}</span>
+          </div>
+          <div class="text-[11px] text-slate-600 truncate mt-0.5">${escapeHtml(u.unit)}</div>
+          ${statusPills}
+        </div>
+        <div class="shrink-0">
+          ${hasInfo
+            ? `<span class="w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs shadow-2xs"><i class="fa-solid fa-check"></i></span>`
+            : `<span class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[10px] font-bold text-slate-700">Pilih Info</span>`}
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function openMdUnitStatusModal(idx) {
+  const u = MD_VISIT_STATE.activeContracts[idx];
+  if (!u) return;
+  MD_VISIT_STATE.editingContractIdx = idx;
+
+  const nopolEl = document.getElementById("modal-md-unit-nopol");
+  const fasEl = document.getElementById("modal-md-unit-fasilitas");
+  const descEl = document.getElementById("modal-md-unit-desc");
+  if (nopolEl) nopolEl.innerText = u.nopol;
+  if (fasEl) fasEl.innerText = u.no_fasilitas || "LIVE";
+  if (descEl) descEl.innerText = u.unit;
+
+  const selectedSet = new Set(u.statuses || []);
+  document.querySelectorAll('input[name="md_modal_unit_status"]').forEach(chk => {
+    chk.checked = selectedSet.has(chk.value);
+  });
+
+  document.getElementById("modal-md-unit-status")?.classList.remove("hidden");
+}
+
+function closeMdUnitStatusModal() {
+  MD_VISIT_STATE.editingContractIdx = null;
+  document.getElementById("modal-md-unit-status")?.classList.add("hidden");
+}
+
+function saveMdUnitStatusSelection() {
+  const idx = MD_VISIT_STATE.editingContractIdx;
+  if (idx === null || !MD_VISIT_STATE.activeContracts[idx]) {
+    closeMdUnitStatusModal();
+    return;
+  }
+  const selected = [];
+  document.querySelectorAll('input[name="md_modal_unit_status"]:checked').forEach(chk => {
+    selected.push(chk.value);
+  });
+  MD_VISIT_STATE.activeContracts[idx].statuses = selected;
+  closeMdUnitStatusModal();
+  renderMdActiveContractsList();
+}
+
+function clearCurrentMdUnitStatus() {
+  const idx = MD_VISIT_STATE.editingContractIdx;
+  if (idx !== null && MD_VISIT_STATE.activeContracts[idx]) {
+    MD_VISIT_STATE.activeContracts[idx].statuses = [];
+  }
+  closeMdUnitStatusModal();
+  renderMdActiveContractsList();
+}
+
+// ---------------- SEGMEN 6: GEOTAG VISIT & LIVE CAMERA ANTI-GALERI ----------------
+function refreshMdVisitGeolocation() {
+  const badge = document.getElementById("md-visit-geo-badge");
+  const disp = document.getElementById("md-visit-geo-display");
+  if (!navigator.geolocation) {
+    if (badge) badge.innerText = "Tidak Didukung";
+    return;
+  }
+  if (badge) {
+    badge.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-amber-100 text-amber-800 border border-amber-300";
+    badge.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-0.5"></i> Mencari...';
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      MD_VISIT_STATE.visitGeo = {
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        long: Number(pos.coords.longitude.toFixed(6)),
+        accuracy: Math.round(pos.coords.accuracy || 0)
+      };
+      CURRENT_USER_GEO.lat = MD_VISIT_STATE.visitGeo.lat;
+      CURRENT_USER_GEO.long = MD_VISIT_STATE.visitGeo.long;
+      if (badge) {
+        badge.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-100 text-emerald-800 border border-emerald-300";
+        badge.innerHTML = '<i class="fa-solid fa-location-dot mr-0.5"></i> GPS Aktif';
+      }
+      if (disp) {
+        disp.innerText = `${MD_VISIT_STATE.visitGeo.lat}, ${MD_VISIT_STATE.visitGeo.long} (±${MD_VISIT_STATE.visitGeo.accuracy}m)`;
+      }
+    },
+    (err) => {
+      console.warn("[refreshMdVisitGeolocation] error:", err);
+      if (badge) {
+        badge.className = "text-[9px] px-1.5 py-0.5 rounded font-bold bg-rose-100 text-rose-700 border border-rose-200";
+        badge.innerText = "GPS Belum Aktif";
+      }
+      if (disp) disp.innerText = "Aktifkan lokasi HP & klik Refresh untuk mengunci koordinat";
+    },
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+  );
+}
+
+function stopMdLiveCameraStream() {
+  if (MD_LIVE_CAMERA_STREAM) {
+    try {
+      MD_LIVE_CAMERA_STREAM.getTracks().forEach(t => t.stop());
+    } catch (e) { }
+    MD_LIVE_CAMERA_STREAM = null;
+  }
+  const vid = document.getElementById("md-live-camera-video");
+  if (vid) vid.srcObject = null;
+}
+
+async function openMdLiveCamera(mode = "selfie") {
+  MD_LIVE_CAMERA_MODE = mode;
+  MD_LIVE_CAMERA_FACING = (mode === "selfie") ? "user" : "environment";
+
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+    // Fallback khusus browser lama yang tidak mendukung WebRTC
+    const fbId = mode === "selfie" ? "file-md-selfie-camera-fallback" : "file-md-usaha-camera-fallback";
+    triggerCameraInput(fbId);
+    return;
+  }
+
+  const titleEl = document.getElementById("md-live-camera-title");
+  if (titleEl) {
+    titleEl.innerText = mode === "selfie"
+      ? "Kamera Selfie Bukti Kunjungan (Tanpa Galeri)"
+      : "Kamera Foto Tempat Usaha";
+  }
+
+  await startMdLiveCameraStream();
+}
+
+async function startMdLiveCameraStream() {
+  stopMdLiveCameraStream();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: MD_LIVE_CAMERA_FACING }, width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false
+    });
+    MD_LIVE_CAMERA_STREAM = stream;
+    const video = document.getElementById("md-live-camera-video");
+    if (video) {
+      video.srcObject = stream;
+      await video.play().catch(() => { });
+    }
+    document.getElementById("modal-md-live-camera")?.classList.remove("hidden");
+  } catch (err) {
+    console.warn("[startMdLiveCameraStream] camera access fallback:", err);
+    if (MD_LIVE_CAMERA_MODE === "usaha") {
+      triggerCameraInput("file-md-usaha-camera-fallback");
+    } else {
+      alert("Izin Kamera Diperlukan!\n\nSelfie bukti kunjungan wajib diambil langsung menggunakan kamera perangkat (tidak dapat dari galeri). Mohon izinkan akses kamera pada browser Anda.");
+    }
+  }
+}
+
+async function switchMdLiveCameraFacing() {
+  MD_LIVE_CAMERA_FACING = MD_LIVE_CAMERA_FACING === "user" ? "environment" : "user";
+  await startMdLiveCameraStream();
+}
+
+function closeMdLiveCamera() {
+  stopMdLiveCameraStream();
+  document.getElementById("modal-md-live-camera")?.classList.add("hidden");
+}
+
+function captureMdLiveCameraFrame() {
+  const video = document.getElementById("md-live-camera-video");
+  const canvas = document.getElementById("md-live-camera-canvas");
+  if (!video || !canvas || !video.videoWidth) return;
+
+  const maxW = 1100;
+  let w = video.videoWidth;
+  let h = video.videoHeight;
+  if (w > maxW) {
+    h = Math.round((h * maxW) / w);
+    w = maxW;
+  }
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(video, 0, 0, w, h);
+  const base64 = canvas.toDataURL("image/jpeg", 0.8);
+
+  closeMdLiveCamera();
+
+  if (MD_LIVE_CAMERA_MODE === "selfie") {
+    setMdSelfiePreview(base64);
+  } else {
+    setMdUsahaPhotoPreview(base64, "Kamera");
+  }
+}
+
+async function handleMdSelfieFallbackSelected(input) {
+  if (!input.files || !input.files[0]) return;
+  try {
+    const base64 = await compressImage(input.files[0], 1100, 0.8);
+    setMdSelfiePreview(base64);
+  } catch (e) {
+    alert("Gagal memproses foto selfie.");
+  } finally {
+    input.value = "";
+  }
+}
+
+function setMdSelfiePreview(base64) {
+  MD_VISIT_STATE.selfiePhotoBase64 = base64;
+  const img = document.getElementById("img-md-selfie-preview");
+  if (img) img.src = base64;
+  document.getElementById("trigger-md-selfie-photo")?.classList.add("hidden");
+  document.getElementById("md-selfie-preview-card")?.classList.remove("hidden");
+}
+
+function removeMdSelfiePhoto() {
+  MD_VISIT_STATE.selfiePhotoBase64 = null;
+  const img = document.getElementById("img-md-selfie-preview");
+  if (img) img.src = "";
+  document.getElementById("md-selfie-preview-card")?.classList.add("hidden");
+  document.getElementById("trigger-md-selfie-photo")?.classList.remove("hidden");
+}
+
+// ---------------- SUBMIT FORM VISIT MD & GENERATOR REKAP WA ----------------
+function buildMdVisitWaSummary(payload) {
+  const nowStr = new Date().toLocaleString("id-ID", {
+    day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"
+  });
+  const picName = payload.pic_name || CURRENT_USER?.nama || CURRENT_USER?.nip || "-";
+  const cabang = payload.cabang || CURRENT_USER?.cabang || "-";
+  const visitMapsLink = (payload.visit_lat && payload.visit_long)
+    ? `https://www.google.com/maps?q=${payload.visit_lat},${payload.visit_long}`
+    : "-";
+  const selfieLink = payload.selfie_photo_url || "-";
+
+  if (payload.jenis_aktivitas === "Onboarding") {
+    let txt = `*LAPORAN VISIT MD - ONBOARDING MITRA*\n`;
+    txt += `------------------------------------\n`;
+    txt += `*Waktu:* ${nowStr}\n`;
+    txt += `*PIC MD:* ${picName} (${cabang})\n`;
+    txt += `*Jenis Calon Mitra:* ${payload.jenis_calon_mitra}\n`;
+    txt += `*Nama Calon Mitra:* ${payload.dealer_name}\n`;
+    if (payload.penanggung_jawab) {
+      txt += `*Penanggung Jawab:* ${payload.penanggung_jawab}\n`;
+    }
+    txt += `*Bertemu dengan:* ${payload.bertemu_dengan}\n`;
+    txt += `*Tujuan Kunjungan:* ${payload.tujuan_kunjungan}\n\n`;
+
+    if (payload.jenis_calon_mitra === "New") {
+      const usahaMaps = (payload.usaha_lat && payload.usaha_long)
+        ? `https://www.google.com/maps?q=${payload.usaha_lat},${payload.usaha_long}`
+        : "-";
+      txt += `*PROFIL LOKASI USAHA BARU:*\n`;
+      txt += `• Lokasi Usaha (GMaps): ${usahaMaps}\n`;
+      txt += `• Foto Tempat Usaha: ${payload.foto_tempat_usaha_url || "-"}\n\n`;
+    }
+
+    txt += `*HASIL & PROGRES ONBOARDING:*\n`;
+    txt += `• Status Proses: ${payload.status_proses_onboarding || "-"}\n`;
+    txt += `• Kendala: ${payload.kendala_onboarding || "-"}\n`;
+    txt += `• Plan Selanjutnya: ${payload.plan_selanjutnya || "-"}\n\n`;
+
+    txt += `*BUKTI KUNJUNGAN LAPANGAN:*\n`;
+    txt += `• Lokasi Visit (GMaps): ${visitMapsLink}\n`;
+    txt += `• Foto Selfie: ${selfieLink}\n`;
+    txt += `------------------------------------\n`;
+    txt += `_Dikirim via Digi Action_`;
+    return txt;
+  }
+
+  // Mode Maintain
+  let txt = `*LAPORAN VISIT MD - MAINTAIN MITRA*\n`;
+  txt += `------------------------------------\n`;
+  txt += `*Waktu:* ${nowStr}\n`;
+  txt += `*PIC MD:* ${picName} (${cabang})\n`;
+  txt += `*Nama Mitra:* ${payload.dealer_name}\n`;
+  txt += `*Bertemu dengan:* ${payload.bertemu_dengan}\n\n`;
+
+  if (payload.segmen4_no_info) {
+    txt += `*KONDISI & POTENSI MITRA:*\n• (Tidak Ada Informasi)\n\n`;
+  } else {
+    const unitBaruStr = Array.isArray(payload.unit_baru_bulan_ini) && payload.unit_baru_bulan_ini.length > 0
+      ? payload.unit_baru_bulan_ini.join(", ")
+      : "-";
+    const rawPotList = Array.isArray(payload.potensi_sales_list)
+      ? payload.potensi_sales_list
+      : String(payload.potensi_sales || "").split(",").map(s => s.trim()).filter(Boolean);
+    const potFormatted = rawPotList.map(item =>
+      item === "Lainnya" ? `Lainnya (${payload.potensi_sales_lainnya || "-"})` : item
+    );
+    const potStr = potFormatted.length > 0 ? potFormatted.join(", ") : "-";
+
+    txt += `*KONDISI & POTENSI MITRA:*\n`;
+    txt += `• Stock Saat Kunjungan: ${payload.stock_kunjungan} Unit\n`;
+    txt += `• Stock Idle (BPKB Ready): ${payload.stock_idle_bpkb} Unit\n`;
+    txt += `• Penjualan Cash Bulan Ini: ${payload.penjualan_cash} Unit\n`;
+    txt += `• Penjualan Credit Bln Ini (Min PO): ${payload.penjualan_credit_po} Unit\n`;
+    txt += `• SF Kompetitor Aktif: ${payload.sf_kompetitor_aktif || "-"}\n`;
+    txt += `• Unit Baru Bulan Ini: ${unitBaruStr}\n`;
+    txt += `• Potensi Sales: ${potStr}\n\n`;
+  }
+
+  if (payload.segmen5_no_info) {
+    txt += `*STATUS KONTRAK AKTIF:*\n• (Tidak Ada Informasi)\n\n`;
+  } else if (Array.isArray(payload.kontrak_aktif_status) && payload.kontrak_aktif_status.length > 0) {
+    txt += `*UPDATE STATUS KONTRAK AKTIF:*\n`;
+    payload.kontrak_aktif_status.forEach((k, i) => {
+      txt += `${i + 1}. *${k.nopol}* (${k.unit}) -> ${(k.statuses || []).join(", ")}\n`;
+    });
+    txt += `\n`;
+  }
+
+  txt += `*BUKTI KUNJUNGAN LAPANGAN:*\n`;
+  txt += `• Lokasi Visit (GMaps): ${visitMapsLink}\n`;
+  txt += `• Foto Selfie: ${selfieLink}\n`;
+  txt += `------------------------------------\n`;
+  txt += `_Dikirim via Digi Action_`;
+  return txt;
+}
+
+async function supabaseSubmitVisitMd(data) {
+  if (!supabaseClient) throw new Error("Supabase Client belum terinisialisasi");
+
+  const startAll = Date.now();
+  const traceId = SystemLogger.createTraceId("VMD");
+  const visitMdId = `VMD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const nip = data.currentUser?.nip || CURRENT_USER?.nip || "PIC-MD";
+
+  SystemLogger.log({
+    traceId,
+    user: data.currentUser,
+    module: "VISIT_MD",
+    action: "SUBMIT_VISIT_MD",
+    stepName: "STARTED",
+    status: "STARTED",
+    entityId: visitMdId,
+    meta: { dealer_name: data.dealer_name, jenis_aktivitas: data.jenis_aktivitas }
+  });
+
+  // 1. Upload Foto Selfie & Foto Tempat Usaha lebih dulu agar URL publik masuk ke WA Summary & DB
+  const [selfieUrl, usahaPhotoUrl] = await Promise.all([
+    data.selfie_base64
+      ? uploadToSupabaseStorage(data.selfie_base64, "visits_md", `VMD-SELFIE-${nip}`, {
+          required: true,
+          maxRetries: 3,
+          traceId,
+          module: "VISIT_MD",
+          entityId: visitMdId,
+          label: "Foto Selfie Visit MD"
+        })
+      : Promise.resolve(""),
+    data.usaha_photo_base64
+      ? uploadToSupabaseStorage(data.usaha_photo_base64, "onboarding", `VMD-USAHA-${nip}`, {
+          required: Boolean(data.jenis_aktivitas === "Onboarding" && data.jenis_calon_mitra === "New"),
+          maxRetries: 3,
+          traceId,
+          module: "VISIT_MD",
+          entityId: visitMdId,
+          label: "Foto Tempat Usaha"
+        })
+      : Promise.resolve("")
+  ]);
+
+  const enrichedPayload = {
+    ...data,
+    visit_md_id: visitMdId,
+    nip: nip,
+    selfie_photo_url: selfieUrl,
+    foto_tempat_usaha_url: usahaPhotoUrl || data.existing_foto_usaha_url || ""
+  };
+
+  const waSummaryText = buildMdVisitWaSummary(enrichedPayload);
+  let resolvedOnboardingId = data.onboarding_id || null;
+
+  // 2. Jika Aktivitas = Onboarding, sinkronkan ke tr_onboarding_log (terhubung langsung ke Pipeline)
+  if (data.jenis_aktivitas === "Onboarding") {
+    const stageOrder = ["Penawaran", "Coll Doc", "Survey"];
+    const getHighestStage = (arr) => {
+      if (arr.includes("Survey")) return "Survey";
+      if (arr.includes("Coll Doc")) return "Coll Doc";
+      return "Penawaran";
+    };
+    const inputTujuanList = Array.isArray(data.tujuan_kunjungan_list) && data.tujuan_kunjungan_list.length > 0
+      ? stageOrder.filter(s => data.tujuan_kunjungan_list.includes(s))
+      : stageOrder.filter(s => String(data.tujuan_kunjungan || "Penawaran").split(",").map(x => x.trim()).includes(s));
+    const normalizedTujuanList = inputTujuanList.length > 0 ? inputTujuanList : ["Penawaran"];
+    const highestInputStage = getHighestStage(normalizedTujuanList);
+
+    const coverAreaId = (Array.isArray(ACTIVE_USER_MD_COVER_AREAS) && ACTIVE_USER_MD_COVER_AREAS[0]?.id_area)
+      || (Array.isArray(ACTIVE_USER_COVER_AREAS) && ACTIVE_USER_COVER_AREAS[0]?.id_area)
+      || null;
+
+    if (data.jenis_calon_mitra === "New") {
+      resolvedOnboardingId = `ONB-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const stages = normalizedTujuanList;
+      const meta = {
+        from_visit_md: true,
+        visit_md_id: visitMdId,
+        status_db: "New Calon Mitra",
+        status_pipeline: highestInputStage,
+        cabang: data.cabang || CURRENT_USER?.cabang || "",
+        cover_area_id: coverAreaId,
+        alamat: (data.usaha_lat && data.usaha_long) ? `Koordinat: ${data.usaha_lat}, ${data.usaha_long}` : "-",
+        jenis_usaha: "Dealer",
+        bertemu_dengan: data.bertemu_dengan,
+        status_proses: data.status_proses_onboarding,
+        kendala: data.kendala_onboarding,
+        plan_selanjutnya: data.plan_selanjutnya,
+        catatan: `${data.status_proses_onboarding} | Kendala: ${data.kendala_onboarding} | Plan: ${data.plan_selanjutnya}`,
+        stages: stages,
+        documents: usahaPhotoUrl ? [{
+          key: "Foto_Tempat_Usaha",
+          title: "Foto Tempat Usaha",
+          files: [{ name: "Foto_Tempat_Usaha_1.jpg", url: usahaPhotoUrl, type: "image/jpeg" }]
+        }] : []
+      };
+
+      const baseOnbInsert = {
+        onboarding_id: resolvedOnboardingId,
+        nip: nip,
+        dealer_name: data.dealer_name,
+        owner_name: data.penanggung_jawab || data.dealer_name,
+        lokasi_lat: data.usaha_lat || data.visit_lat,
+        lokasi_long: data.usaha_long || data.visit_long,
+        survei_kelayakan: stages.join(", "),
+        catatan_survey: JSON.stringify(meta),
+        foto_ktp_url: selfieUrl,
+        foto_showroom_url: usahaPhotoUrl || selfieUrl
+      };
+
+      const { error: onbExtErr } = await supabaseClient.from("tr_onboarding_log").insert([{
+        ...baseOnbInsert,
+        status_pipeline: highestInputStage,
+        cabang: data.cabang || CURRENT_USER?.cabang || null,
+        cover_area_id: coverAreaId,
+        bertemu_dengan: data.bertemu_dengan,
+        status_proses: data.status_proses_onboarding,
+        kendala_onboarding: data.kendala_onboarding,
+        plan_selanjutnya: data.plan_selanjutnya
+      }]);
+      if (onbExtErr) {
+        await supabaseClient.from("tr_onboarding_log").insert([baseOnbInsert]);
+      }
+    } else if (resolvedOnboardingId) {
+      // Existing Database: pertahankan dokumen yang sudah diupload di Pipeline & gabungkan seluruh stage Tujuan Kunjungan
+      const existingItem = (MD_VISIT_STATE.existingOnbList || []).find(i => i.id === resolvedOnboardingId);
+      const prevDocs = existingItem?.documents || [];
+      const mergedSet = new Set([...(Array.isArray(existingItem?.stages) ? existingItem.stages : []), ...normalizedTujuanList]);
+      const prevStages = stageOrder.filter(s => mergedSet.has(s));
+      if (prevStages.length === 0) prevStages.push("Penawaran");
+      const nextStatusPipeline = getHighestStage(prevStages);
+
+      const meta = {
+        from_visit_md: existingItem?.raw?.catatan_survey?.includes('"from_visit_md":true') || false,
+        status_db: existingItem?.statusDb || "Existing Database",
+        status_pipeline: nextStatusPipeline,
+        cabang: existingItem?.cabang || data.cabang || CURRENT_USER?.cabang || "",
+        cover_area_id: existingItem?.cover_area_id || coverAreaId,
+        alamat: existingItem?.alamat || "-",
+        jenis_usaha: "Dealer",
+        bertemu_dengan: data.bertemu_dengan,
+        status_proses: data.status_proses_onboarding,
+        kendala: data.kendala_onboarding,
+        plan_selanjutnya: data.plan_selanjutnya,
+        catatan: `${data.status_proses_onboarding} | Kendala: ${data.kendala_onboarding} | Plan: ${data.plan_selanjutnya}`,
+        stages: prevStages,
+        documents: prevDocs
+      };
+
+      const baseOnbUpd = {
+        survei_kelayakan: prevStages.join(", "),
+        catatan_survey: JSON.stringify(meta)
+      };
+
+      const { error: updExtErr } = await supabaseClient.from("tr_onboarding_log").update({
+        ...baseOnbUpd,
+        status_pipeline: nextStatusPipeline,
+        bertemu_dengan: data.bertemu_dengan,
+        status_proses: data.status_proses_onboarding,
+        kendala_onboarding: data.kendala_onboarding,
+        plan_selanjutnya: data.plan_selanjutnya,
+        updated_at: new Date().toISOString()
+      }).eq("onboarding_id", resolvedOnboardingId);
+
+      if (updExtErr) {
+        await supabaseClient.from("tr_onboarding_log").update(baseOnbUpd).eq("onboarding_id", resolvedOnboardingId);
+      }
+    }
+  }
+
+  // 3. Simpan log kunjungan ke tr_visit_md
+  const visitMdRow = {
+    visit_md_id: visitMdId,
+    nip: nip,
+    cabang: data.cabang || CURRENT_USER?.cabang || null,
+    jenis_aktivitas: data.jenis_aktivitas,
+    dealer_id: data.dealer_id || null,
+    dealer_name: data.dealer_name,
+    bertemu_dengan: data.bertemu_dengan,
+    jenis_calon_mitra: data.jenis_aktivitas === "Onboarding" ? data.jenis_calon_mitra : null,
+    onboarding_id: resolvedOnboardingId,
+    penanggung_jawab: data.penanggung_jawab || null,
+    usaha_lat: data.usaha_lat || null,
+    usaha_long: data.usaha_long || null,
+    foto_tempat_usaha_url: enrichedPayload.foto_tempat_usaha_url || null,
+    tujuan_kunjungan: data.jenis_aktivitas === "Onboarding" ? data.tujuan_kunjungan : null,
+    status_proses_onboarding: data.jenis_aktivitas === "Onboarding" ? data.status_proses_onboarding : null,
+    kendala_onboarding: data.jenis_aktivitas === "Onboarding" ? data.kendala_onboarding : null,
+    plan_selanjutnya: data.jenis_aktivitas === "Onboarding" ? data.plan_selanjutnya : null,
+    segmen4_no_info: Boolean(data.segmen4_no_info),
+    stock_kunjungan: parseInt(data.stock_kunjungan) || 0,
+    stock_idle_bpkb: parseInt(data.stock_idle_bpkb) || 0,
+    penjualan_cash: parseInt(data.penjualan_cash) || 0,
+    penjualan_credit_po: parseInt(data.penjualan_credit_po) || 0,
+    sf_kompetitor_aktif: data.sf_kompetitor_aktif || null,
+    unit_baru_bulan_ini: Array.isArray(data.unit_baru_bulan_ini) ? data.unit_baru_bulan_ini : [],
+    potensi_sales: data.potensi_sales || null,
+    potensi_sales_lainnya: data.potensi_sales_lainnya || null,
+    segmen5_no_info: Boolean(data.segmen5_no_info),
+    kontrak_aktif_status: Array.isArray(data.kontrak_aktif_status) ? data.kontrak_aktif_status : [],
+    selfie_photo_url: selfieUrl,
+    visit_lat: data.visit_lat,
+    visit_long: data.visit_long,
+    wa_summary_text: waSummaryText
+  };
+
+  const { error: mdInsErr } = await supabaseClient.from("tr_visit_md").insert([visitMdRow]);
+  if (mdInsErr) {
+    console.error("[supabaseSubmitVisitMd] tr_visit_md insert error:", mdInsErr);
+    SystemLogger.log({
+      traceId,
+      user: data.currentUser,
+      module: "VISIT_MD",
+      action: "SUBMIT_VISIT_MD",
+      stepName: "INSERT_TR_VISIT_MD",
+      status: "FAILED",
+      entityId: visitMdId,
+      durationMs: Date.now() - startAll,
+      errorCode: mdInsErr.code || "DB_ERR",
+      errorMessage: mdInsErr.message
+    });
+    throw new Error(`Gagal menyimpan laporan Visit MD: ${mdInsErr.message}`);
+  }
+
+  // 4. Jika Aktivitas = Maintain, reset Aging Visit MD pada m_dealer & resolve tiket MD di t_priority_action
+  if (data.jenis_aktivitas === "Maintain") {
+    const todayStr = getLocalDateString(new Date());
+    const nowIso = new Date().toISOString();
+
+    try {
+      const mdDealerUpd = {
+        last_visit_md_date: todayStr,
+        aging_visit_md: 0,
+        priority_md_level: "Normal",
+        priority_md_score: 0,
+        priority_md_reason: "Selesai Visit MD Hari Ini",
+        updated_at: nowIso
+      };
+      if (data.dealer_id) {
+        await supabaseClient.from("m_dealer").update(mdDealerUpd).eq("dealer_id", data.dealer_id);
+      } else {
+        await supabaseClient.from("m_dealer").update(mdDealerUpd).eq("dealer_name", data.dealer_name);
+      }
+    } catch (eUpd) { }
+
+    try {
+      // Resolve tiket MD di t_priority_action
+      await supabaseClient.from("t_priority_action")
+        .update({ is_fu: true, fu_at: nowIso, fu_by: nip, fu_visit_id: visitMdId, updated_at: nowIso })
+        .eq("is_fu", false)
+        .eq("entity_type", "DEALER")
+        .eq("entity_name", data.dealer_name)
+        .in("target_division", ["MD", "BOTH"]);
+    } catch (eAct) { }
+  }
+
+  SystemLogger.log({
+    traceId,
+    user: data.currentUser,
+    module: "VISIT_MD",
+    action: "SUBMIT_VISIT_MD",
+    stepName: "COMPLETE",
+    status: "SUCCESS",
+    entityId: visitMdId,
+    durationMs: Date.now() - startAll,
+    meta: { dealer_name: data.dealer_name, jenis_aktivitas: data.jenis_aktivitas }
+  });
+
+  return {
+    success: true,
+    visitMdId,
+    waSummaryText,
+    selfieUrl,
+    usahaPhotoUrl
+  };
+}
+
+async function handleFormVisitMdSubmit(e) {
+  e.preventDefault();
+  commitPendingMdUnitBaruTag();
+
+  const btn = document.getElementById("btn-submit-visit-md");
+  const origHtml = btn ? btn.innerHTML : "";
+
+  try {
+    // Validasi Segmen 6: Geotag & Selfie Kamera Langsung
+    const vLat = MD_VISIT_STATE.visitGeo.lat || CURRENT_USER_GEO.lat;
+    const vLong = MD_VISIT_STATE.visitGeo.long || CURRENT_USER_GEO.long;
+    if (!vLat || !vLong) {
+      alert("Geotag Lokasi Visit wajib aktif! Silakan klik tombol 'Refresh' pada Bukti Kunjungan Lapangan.");
+      refreshMdVisitGeolocation();
+      return;
+    }
+    if (!MD_VISIT_STATE.selfiePhotoBase64) {
+      alert("Wajib mengambil Selfie Bukti Kunjungan melalui kamera langsung!");
+      return;
+    }
+
+    const jenisAktivitas = MD_VISIT_STATE.jenisAktivitas || "Maintain";
+    const bertemuDengan = document.getElementById("md-select-bertemu")?.value || "Owner";
+
+    const submitPayload = {
+      currentUser: CURRENT_USER,
+      pic_name: CURRENT_USER?.nama || CURRENT_USER?.nama_lengkap || CURRENT_USER?.nip || "-",
+      cabang: CURRENT_USER?.cabang || "-",
+      jenis_aktivitas: jenisAktivitas,
+      bertemu_dengan: bertemuDengan,
+      visit_lat: vLat,
+      visit_long: vLong,
+      selfie_base64: MD_VISIT_STATE.selfiePhotoBase64
+    };
+
+    if (jenisAktivitas === "Maintain") {
+      const dealerId = document.getElementById("md-input-dealer")?.value || MD_VISIT_STATE.selectedDealerId;
+      if (!dealerId) {
+        alert("Silakan pilih Nama Mitra terlebih dahulu!");
+        document.getElementById("md-dealer-search-input")?.focus();
+        openMdDealerSearchDropdown();
+        return;
+      }
+      const dealerObj = MASTER_DEALER_PRIORITY_DATA.find(d => d.dealer_id === dealerId);
+      submitPayload.dealer_id = dealerId;
+      submitPayload.dealer_name = dealerObj ? dealerObj.dealer_name : dealerId;
+      if (dealerObj?.cabang) submitPayload.cabang = dealerObj.cabang;
+
+      // Segmen 4
+      const seg4NoInfo = document.getElementById("md-toggle-seg4-no-info")?.checked || false;
+      submitPayload.segmen4_no_info = seg4NoInfo;
+      if (!seg4NoInfo) {
+        const sKunj = document.getElementById("md-input-stock-kunjungan")?.value?.trim();
+        const sIdle = document.getElementById("md-input-stock-idle")?.value?.trim();
+        const pCash = document.getElementById("md-input-sales-cash")?.value?.trim();
+        const pCred = document.getElementById("md-input-sales-credit")?.value?.trim();
+
+        if (sKunj === "" || sIdle === "" || pCash === "" || pCred === "") {
+          alert("Mohon lengkapi Jumlah Stock & Penjualan di Segmen Kondisi Mitra (atau aktifkan tombol 'Tidak Ada Info' jika informasi tidak didapatkan).");
+          return;
+        }
+        const checkedPotEls = document.querySelectorAll('input[name="md_potensi_sales_chk"]:checked');
+        const potSalesList = Array.from(checkedPotEls).map(el => el.value);
+        if (potSalesList.length === 0) {
+          alert("Mohon centang minimal 1 pilihan pada Potensi Sales!");
+          return;
+        }
+        const hasLainnya = potSalesList.includes("Lainnya");
+        const potLainnya = document.getElementById("md-input-potensi-lainnya")?.value?.trim() || "";
+        if (hasLainnya && !potLainnya) {
+          alert("Mohon tuliskan penjabaran Potensi Sales Lainnya!");
+          document.getElementById("md-input-potensi-lainnya")?.focus();
+          return;
+        }
+
+        submitPayload.stock_kunjungan = parseInt(sKunj) || 0;
+        submitPayload.stock_idle_bpkb = parseInt(sIdle) || 0;
+        submitPayload.penjualan_cash = parseInt(pCash) || 0;
+        submitPayload.penjualan_credit_po = parseInt(pCred) || 0;
+        submitPayload.sf_kompetitor_aktif = document.getElementById("md-input-sf-kompetitor")?.value?.trim() || "-";
+        submitPayload.unit_baru_bulan_ini = [...MD_VISIT_STATE.unitBaruTags];
+        submitPayload.potensi_sales_list = potSalesList;
+        submitPayload.potensi_sales = potSalesList.join(", ");
+        submitPayload.potensi_sales_lainnya = hasLainnya ? potLainnya : null;
+      }
+
+      // Segmen 5 (Opsional per kontrak)
+      const seg5NoInfo = document.getElementById("md-toggle-seg5-no-info")?.checked || false;
+      submitPayload.segmen5_no_info = seg5NoInfo;
+      submitPayload.kontrak_aktif_status = seg5NoInfo
+        ? []
+        : (MD_VISIT_STATE.activeContracts || []).filter(c => Array.isArray(c.statuses) && c.statuses.length > 0);
+
+    } else {
+      // Mode Onboarding
+      const jenisCalon = MD_VISIT_STATE.jenisCalonMitra || "New";
+      submitPayload.jenis_calon_mitra = jenisCalon;
+
+      if (jenisCalon === "New") {
+        const namaCalon = document.getElementById("md-new-nama-calon")?.value?.trim() || "";
+        const pj = document.getElementById("md-new-penanggung-jawab")?.value?.trim() || "";
+        if (!namaCalon) {
+          alert("Mohon isi Nama Calon Mitra pada Segmen 2!");
+          document.getElementById("md-new-nama-calon")?.focus();
+          return;
+        }
+        if (!pj) {
+          alert("Mohon isi Penanggung Jawab pada Segmen 2!");
+          document.getElementById("md-new-penanggung-jawab")?.focus();
+          return;
+        }
+        if (!MD_VISIT_STATE.usahaGeo.lat || !MD_VISIT_STATE.usahaGeo.long) {
+          alert("Mohon klik tombol 'Ambil Koordinat' pada Geo Location Tempat Usaha (Segmen 2)!");
+          return;
+        }
+        if (!MD_VISIT_STATE.usahaPhotoBase64) {
+          alert("Mohon unggah Foto Tempat Usaha (Take Picture atau Select Gallery) pada Segmen 2!");
+          return;
+        }
+        submitPayload.dealer_name = namaCalon;
+        submitPayload.penanggung_jawab = pj;
+        submitPayload.usaha_lat = MD_VISIT_STATE.usahaGeo.lat;
+        submitPayload.usaha_long = MD_VISIT_STATE.usahaGeo.long;
+        submitPayload.usaha_photo_base64 = MD_VISIT_STATE.usahaPhotoBase64;
+      } else {
+        const exId = document.getElementById("md-select-existing-onb")?.value || MD_VISIT_STATE.selectedExistingOnbId;
+        if (!exId) {
+          alert("Silakan pilih Nama Calon Mitra (Existing Database) terlebih dahulu!");
+          document.getElementById("md-existing-onb-search-input")?.focus();
+          openMdExistingOnbDropdown();
+          return;
+        }
+        const exObj = (MD_VISIT_STATE.existingOnbList || []).find(i => i.id === exId);
+        submitPayload.onboarding_id = exId;
+        submitPayload.dealer_name = exObj ? exObj.namaUsaha : exId;
+        submitPayload.penanggung_jawab = exObj ? exObj.namaPemohon : "";
+        submitPayload.existing_foto_usaha_url = exObj?.fotoShowroom || "";
+        if (exObj?.cabang) submitPayload.cabang = exObj.cabang;
+      }
+
+      // Segmen 3
+      const checkedTujuanEls = document.querySelectorAll('input[name="md_tujuan_kunjungan"]:checked');
+      const tujuanList = Array.from(checkedTujuanEls).map(el => el.value);
+      if (tujuanList.length === 0) {
+        alert("Mohon centang minimal 1 Tujuan Kunjungan (Penawaran, Coll Doc, atau Survey) pada Segmen 3!");
+        return;
+      }
+      const statusProses = document.getElementById("md-onb-status-proses")?.value?.trim() || "";
+      const kendala = document.getElementById("md-onb-kendala")?.value?.trim() || "";
+      const planNext = document.getElementById("md-onb-plan")?.value?.trim() || "";
+
+      if (!statusProses || !kendala || !planNext) {
+        alert("Mohon lengkapi Status Proses Onboarding, Kendala Onboarding, dan Plan Selanjutnya pada Segmen 3!");
+        return;
+      }
+
+      submitPayload.tujuan_kunjungan_list = tujuanList;
+      submitPayload.tujuan_kunjungan = tujuanList.join(", ");
+      submitPayload.status_proses_onboarding = statusProses;
+      submitPayload.kendala_onboarding = kendala;
+      submitPayload.plan_selanjutnya = planNext;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i><span>Mengunggah Bukti & Menyimpan Laporan...</span>';
+    }
+
+    const res = await callApi("submitVisitMd", submitPayload);
+    if (!res || !res.success) {
+      throw new Error(res?.message || "Gagal menyimpan laporan Visit MD");
+    }
+
+    // Update optimistic state lokal untuk Priority MD jika Maintain
+    if (jenisAktivitas === "Maintain" && submitPayload.dealer_id) {
+      const dLocal = MASTER_DEALER_PRIORITY_DATA.find(d => d.dealer_id === submitPayload.dealer_id);
+      if (dLocal) {
+        dLocal.last_visit_md_date = getLocalDateString(new Date());
+        dLocal.aging_visit_md = 0;
+        dLocal.is_md_visited_today = true;
+        dLocal.dealer_md_concern = null;
+        dLocal.priority_md_level = "Normal";
+        dLocal.priority_md_score = 0;
+        dLocal.priority_md_reason = "Selesai Visit MD Hari Ini";
+      }
+    }
+
+    // Tampilkan Modal Rekap WA (lengkap link Google Maps & link Foto Selfie)
+    const waArea = document.getElementById("text-wa-summary");
+    if (waArea) waArea.value = res.waSummaryText || "";
+    const sumTitle = document.getElementById("modal-summary-title");
+    const sumSub = document.getElementById("modal-summary-subtitle");
+    if (sumTitle) sumTitle.innerText = "Laporan Visit MD Berhasil Disimpan!";
+    if (sumSub) sumSub.innerText = "Siap disalin & dikirim ke WhatsApp Group";
+    document.getElementById("modal-summary")?.classList.remove("hidden");
+
+    // Reset form ke kondisi siap input baru
+    await initVisitMdScreen(jenisAktivitas === "Onboarding");
+  } catch (err) {
+    console.error("[handleFormVisitMdSubmit] error:", err);
+    alert("Belum berhasil mengirim laporan Visit MD: " + (err.message || err));
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml || '<i class="fa-solid fa-paper-plane"></i><span>Kirim Laporan Visit MD</span>';
+    }
+  }
+}
+
+// ============================================================================
+// INTEGRASI RIWAYAT & SAME-DAY EDIT UNTUK VISIT MD (MAINTAIN & ONBOARDING)
+// ============================================================================
+function mapVisitMdToHistoryItem(item) {
+  const isOnb = item.jenis_aktivitas === "Onboarding";
+  const photos = [];
+  if (item.selfie_photo_url) {
+    photos.push({ label: "Selfie Kunjungan", url: item.selfie_photo_url, type: "image" });
+  }
+  if (item.foto_tempat_usaha_url) {
+    photos.push({ label: "Foto Tempat Usaha", url: item.foto_tempat_usaha_url, type: "image" });
+  }
+
+  if (isOnb) {
+    return {
+      id: item.visit_md_id,
+      type: "VISIT_MD_ONBOARDING",
+      typeLabel: "Onboarding MD",
+      icon: "fa-user-plus",
+      iconColor: "text-teal-600 bg-teal-50 border-teal-200",
+      title: item.dealer_name || "Calon Mitra",
+      subtitle: `${item.jenis_calon_mitra || "New"} • Tujuan: ${item.tujuan_kunjungan || "-"} • Bertemu: ${item.bertemu_dengan || "-"}`,
+      notes: `Progres: ${item.status_proses_onboarding || "-"} | Plan: ${item.plan_selanjutnya || "-"}`,
+      createdAt: item.created_at,
+      dateObj: new Date(item.created_at),
+      isToday: isTodayRecord(item.created_at),
+      nip: item.nip,
+      cabang: item.cabang,
+      lat: item.visit_lat,
+      long: item.visit_long,
+      photos: photos,
+      raw: item
+    };
+  }
+
+  const potSummary = item.segmen4_no_info
+    ? "Kondisi Mitra: Tidak ada info"
+    : `Stock: ${item.stock_kunjungan || 0} (Idle BPKB: ${item.stock_idle_bpkb || 0}) • Potensi: ${item.potensi_sales || "-"}`;
+
+  return {
+    id: item.visit_md_id,
+    type: "VISIT_MD_MAINTAIN",
+    typeLabel: "Maintain MD",
+    icon: "fa-briefcase",
+    iconColor: "text-indigo-600 bg-indigo-50 border-indigo-200",
+    title: item.dealer_name || "Mitra",
+    subtitle: `Bertemu: ${item.bertemu_dengan || "-"} • ${item.segmen4_no_info ? "Tanpa Info Stok" : `Cash: ${item.penjualan_cash || 0} / Credit: ${item.penjualan_credit_po || 0}`}`,
+    notes: potSummary,
+    createdAt: item.created_at,
+    dateObj: new Date(item.created_at),
+    isToday: isTodayRecord(item.created_at),
+    nip: item.nip,
+    cabang: item.cabang,
+    lat: item.visit_lat,
+    long: item.visit_long,
+    photos: photos,
+    raw: item
+  };
+}
+
+function renderMdHistoryDetailFields(item, isReadOnly, disabledAttr) {
+  const raw = item.raw || {};
+  const bertemuOpts = ["Owner", "Penanggung Jawab", "Keluarga", "Pekerja", "Tidak ada"];
+  const bertemuSelectHtml = `
+    <div>
+      <label class="block text-[10px] font-bold text-slate-600 mb-1">Bertemu dengan:</label>
+      <select id="edit-md-bertemu" ${disabledAttr}>
+        ${bertemuOpts.map(o => `<option value="${o}" ${raw.bertemu_dengan === o ? 'selected' : ''}>${o}</option>`).join("")}
+      </select>
+    </div>
+  `;
+
+  if (item.type === "VISIT_MD_ONBOARDING") {
+    const tujuanOpts = ["Penawaran", "Coll Doc", "Survey"];
+    const selectedTujuanSet = new Set(String(raw.tujuan_kunjungan || "Penawaran").split(",").map(s => s.trim()).filter(Boolean));
+    return `
+      <div class="space-y-3">
+        <div class="bg-teal-50/50 p-3 rounded-2xl border border-teal-200 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold text-teal-950 uppercase">Detail Onboarding MD (${escapeHtml(raw.jenis_calon_mitra || "New")})</span>
+            <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">${escapeHtml(raw.tujuan_kunjungan || "Penawaran")}</span>
+          </div>
+          ${raw.penanggung_jawab ? `<div class="text-xs text-slate-700"><strong>Penanggung Jawab:</strong> ${escapeHtml(raw.penanggung_jawab)}</div>` : ''}
+          ${raw.usaha_lat && raw.usaha_long ? `
+            <div class="flex items-center justify-between bg-white p-2 rounded-xl border border-teal-100 text-[11px]">
+              <span><strong>Geo Usaha:</strong> ${raw.usaha_lat}, ${raw.usaha_long}</span>
+              <a href="https://www.google.com/maps?q=${raw.usaha_lat},${raw.usaha_long}" target="_blank" class="text-teal-700 font-bold hover:underline">Buka GMaps</a>
+            </div>
+          ` : ''}
+          ${bertemuSelectHtml}
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-1">Tujuan Kunjungan (Bisa pilih &gt;1):</label>
+            <div class="grid grid-cols-3 gap-1.5">
+              ${tujuanOpts.map(t => `
+                <label class="p-2 bg-white rounded-xl border border-slate-200 text-center text-xs font-semibold flex items-center justify-center space-x-1.5 ${isReadOnly ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer hover:border-teal-600'}">
+                  <input type="checkbox" name="edit_md_tujuan_chk" value="${t}" ${selectedTujuanSet.has(t) ? 'checked' : ''} ${isReadOnly ? 'disabled' : ''} class="rounded text-teal-700 shrink-0" />
+                  <span>${t}</span>
+                </label>
+              `).join("")}
+            </div>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-1">Status Proses Onboarding:</label>
+            <textarea id="edit-md-status-proses" rows="2" ${disabledAttr}>${escapeHtml(raw.status_proses_onboarding || "")}</textarea>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-1">Kendala Onboarding:</label>
+            <textarea id="edit-md-kendala" rows="2" ${disabledAttr}>${escapeHtml(raw.kendala_onboarding || "")}</textarea>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-1">Plan Selanjutnya:</label>
+            <textarea id="edit-md-plan" rows="2" ${disabledAttr}>${escapeHtml(raw.plan_selanjutnya || "")}</textarea>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // VISIT_MD_MAINTAIN
+  const potOpts = ["Tidak ada plan", "Tidak ada stock ready", "Tunggu info unit", "Akan di infokan", "Ada Plan pencairan", "Lainnya"];
+  const selectedPotSet = new Set(String(raw.potensi_sales || "").split(",").map(s => s.trim()).filter(Boolean));
+  const hasEditPotLainnya = selectedPotSet.has("Lainnya");
+  const unitBaruArr = Array.isArray(raw.unit_baru_bulan_ini) ? raw.unit_baru_bulan_ini : [];
+  const kontrakArr = Array.isArray(raw.kontrak_aktif_status) ? raw.kontrak_aktif_status : [];
+
+  return `
+    <div class="space-y-3">
+      <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2.5">
+        <span class="text-[11px] font-bold text-slate-800 uppercase block">1. Pertemuan &amp; Kondisi Mitra</span>
+        ${bertemuSelectHtml}
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-1">Stock Kunjungan</label>
+            <input type="number" id="edit-md-stock-kunjungan" value="${raw.stock_kunjungan ?? 0}" ${disabledAttr} />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-1">Stock Idle (BPKB Ready)</label>
+            <input type="number" id="edit-md-stock-idle" value="${raw.stock_idle_bpkb ?? 0}" ${disabledAttr} />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-1">Penjualan Cash Bln Ini</label>
+            <input type="number" id="edit-md-sales-cash" value="${raw.penjualan_cash ?? 0}" ${disabledAttr} />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 mb-1">Penjualan Credit (Min PO)</label>
+            <input type="number" id="edit-md-sales-credit" value="${raw.penjualan_credit_po ?? 0}" ${disabledAttr} />
+          </div>
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">SF Kompetitor Aktif</label>
+          <input type="text" id="edit-md-sf-komp" value="${escapeHtml(raw.sf_kompetitor_aktif || "")}" ${disabledAttr} />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">Unit Baru Bulan Ini (Pisahkan dengan koma)</label>
+          <input type="text" id="edit-md-unit-baru" value="${escapeHtml(unitBaruArr.join(", "))}" ${disabledAttr} />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">Potensi Sales (Bisa pilih &gt;1)</label>
+          <div class="grid grid-cols-2 gap-1.5 bg-white p-2 rounded-xl border border-slate-200">
+            ${potOpts.map(p => `
+              <label class="flex items-center space-x-2 text-[11px] p-1 rounded-lg ${isReadOnly ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer hover:bg-slate-50'}">
+                <input type="checkbox" name="edit_md_potensi_chk" value="${p}" ${selectedPotSet.has(p) ? 'checked' : ''} ${isReadOnly ? 'disabled' : ''} onchange="if(this.value==='Lainnya'){document.getElementById('box-edit-md-pot-lain')?.classList.toggle('hidden', !this.checked);}" class="rounded text-indigo-600 shrink-0" />
+                <span class="font-medium text-slate-800">${p}</span>
+              </label>
+            `).join("")}
+          </div>
+        </div>
+        <div id="box-edit-md-pot-lain" class="${hasEditPotLainnya ? '' : 'hidden'}">
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">Detail Potensi Sales Lainnya</label>
+          <textarea id="edit-md-potensi-lainnya" rows="2" ${disabledAttr}>${escapeHtml(raw.potensi_sales_lainnya || "")}</textarea>
+        </div>
+      </div>
+
+      ${kontrakArr.length > 0 ? `
+        <div class="bg-indigo-50/40 p-3 rounded-2xl border border-indigo-200 space-y-2">
+          <span class="text-[11px] font-bold text-indigo-950 uppercase block">2. Status Kontrak Aktif Dicatat (${kontrakArr.length})</span>
+          <div class="space-y-1.5">
+            ${kontrakArr.map(k => `
+              <div class="p-2 bg-white rounded-xl border border-indigo-100 text-xs flex items-center justify-between gap-2">
+                <span class="font-bold text-slate-800">${escapeHtml(k.nopol)} <span class="font-normal text-slate-500">(${escapeHtml(k.unit || "-")})</span></span>
+                <span class="text-[10px] font-bold text-indigo-700">${escapeHtml((k.statuses || []).join(", "))}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+async function saveMdHistoryActivityEdit(item) {
+  const raw = item.raw || {};
+  const bertemu = document.getElementById("edit-md-bertemu")?.value || raw.bertemu_dengan || "Owner";
+
+  if (item.type === "VISIT_MD_ONBOARDING") {
+    const stageOrder = ["Penawaran", "Coll Doc", "Survey"];
+    const checkedTujuan = Array.from(document.querySelectorAll('input[name="edit_md_tujuan_chk"]:checked')).map(el => el.value);
+    const orderedTujuan = stageOrder.filter(s => checkedTujuan.includes(s));
+    if (orderedTujuan.length === 0) {
+      alert("Mohon centang minimal 1 Tujuan Kunjungan (Penawaran, Coll Doc, atau Survey)!");
+      return;
+    }
+    const tujuan = orderedTujuan.join(", ");
+    const highestTujuan = orderedTujuan.includes("Survey")
+      ? "Survey"
+      : (orderedTujuan.includes("Coll Doc") ? "Coll Doc" : "Penawaran");
+    const stProses = document.getElementById("edit-md-status-proses")?.value?.trim() || "";
+    const kendala = document.getElementById("edit-md-kendala")?.value?.trim() || "";
+    const planNext = document.getElementById("edit-md-plan")?.value?.trim() || "";
+
+    const upd = {
+      bertemu_dengan: bertemu,
+      tujuan_kunjungan: tujuan,
+      status_proses_onboarding: stProses,
+      kendala_onboarding: kendala,
+      plan_selanjutnya: planNext,
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await supabaseClient.from("tr_visit_md").update(upd).eq("visit_md_id", item.id);
+    if (error) throw error;
+
+    if (raw.onboarding_id) {
+      try {
+        await supabaseClient.from("tr_onboarding_log").update({
+          survei_kelayakan: tujuan,
+          status_pipeline: highestTujuan,
+          bertemu_dengan: bertemu,
+          status_proses: stProses,
+          kendala_onboarding: kendala,
+          plan_selanjutnya: planNext,
+          updated_at: new Date().toISOString()
+        }).eq("onboarding_id", raw.onboarding_id);
+      } catch (e) { }
+    }
+    return;
+  }
+
+  // VISIT_MD_MAINTAIN
+  const sKunj = parseInt(document.getElementById("edit-md-stock-kunjungan")?.value) || 0;
+  const sIdle = parseInt(document.getElementById("edit-md-stock-idle")?.value) || 0;
+  const pCash = parseInt(document.getElementById("edit-md-sales-cash")?.value) || 0;
+  const pCred = parseInt(document.getElementById("edit-md-sales-credit")?.value) || 0;
+  const sfKomp = document.getElementById("edit-md-sf-komp")?.value?.trim() || "-";
+  const unitBaruRaw = document.getElementById("edit-md-unit-baru")?.value || "";
+  const unitBaruArr = unitBaruRaw.split(",").map(s => s.trim()).filter(Boolean);
+  const checkedEditPots = Array.from(document.querySelectorAll('input[name="edit_md_potensi_chk"]:checked')).map(el => el.value);
+  if (checkedEditPots.length === 0) {
+    alert("Mohon centang minimal 1 pilihan pada Potensi Sales!");
+    return;
+  }
+  const hasEditLainnya = checkedEditPots.includes("Lainnya");
+  const potSales = checkedEditPots.join(", ");
+  const potLain = hasEditLainnya ? (document.getElementById("edit-md-potensi-lainnya")?.value?.trim() || "") : null;
+  if (hasEditLainnya && !potLain) {
+    alert("Mohon tuliskan detail Potensi Sales Lainnya!");
+    return;
+  }
+
+  const upd = {
+    bertemu_dengan: bertemu,
+    segmen4_no_info: false,
+    stock_kunjungan: sKunj,
+    stock_idle_bpkb: sIdle,
+    penjualan_cash: pCash,
+    penjualan_credit_po: pCred,
+    sf_kompetitor_aktif: sfKomp,
+    unit_baru_bulan_ini: unitBaruArr,
+    potensi_sales: potSales,
+    potensi_sales_lainnya: potLain,
+    updated_at: new Date().toISOString()
+  };
+
+  const { error } = await supabaseClient.from("tr_visit_md").update(upd).eq("visit_md_id", item.id);
+  if (error) throw error;
 }

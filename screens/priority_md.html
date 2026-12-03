@@ -1,0 +1,146 @@
+<div class="max-w-2xl mx-auto w-full space-y-3">
+  <!-- Header Priority Visit MD -->
+  <div class="bg-indigo-50 border border-indigo-200 p-3 rounded-2xl flex items-center justify-between gap-2">
+    <div class="min-w-0">
+      <span class="text-xs font-bold text-indigo-950 block leading-tight">Daftar Priority Visit MD</span>
+      <span class="text-[10px] text-indigo-700 block truncate" id="priority-md-header-subtitle">Monitoring Prioritas Kunjungan Mitra (Marketing / MD)</span>
+    </div>
+    <div class="flex items-center space-x-1.5 shrink-0">
+      <button type="button" onclick="refreshPriorityMdData(this)" title="Sinkronkan Ulang Data" class="w-8 h-8 bg-white hover:bg-indigo-100 text-indigo-800 border border-indigo-300 rounded-xl text-xs font-bold flex items-center justify-center shadow-xs transition">
+        <i class="fa-solid fa-arrows-rotate"></i>
+      </button>
+      <button type="button" onclick="openParamMdModal()" class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-bold shadow flex items-center space-x-1">
+        <i class="fa-solid fa-circle-question"></i>
+        <span>Kriteria</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Search Filter: Nama Mitra & Cabang -->
+  <div class="relative">
+    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+    <input
+      type="text"
+      id="priority-md-search-input"
+      placeholder="Cari nama mitra atau cabang..."
+      autocomplete="off"
+      oninput="onPriorityMdSearchInput(this.value)"
+      class="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-8 py-2 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:bg-white focus:border-slate-800 focus:ring-1 focus:ring-slate-800 transition outline-none shadow-2xs"
+    />
+    <button
+      type="button"
+      id="priority-md-search-clear-btn"
+      onclick="clearPriorityMdSearch()"
+      class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs p-1"
+      title="Bersihkan Pencarian"
+    >
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  </div>
+
+  <!-- Filter Level Urgensi -->
+  <div class="flex space-x-1.5 text-xs font-bold">
+    <button type="button" onclick="setPriorityMdFilter('ALL')" id="pmd-filter-all" class="flex-1 py-1.5 rounded-xl bg-slate-900 text-white shadow-xs transition">Semua Level</button>
+    <button type="button" onclick="setPriorityMdFilter('Sangat Penting')" id="pmd-filter-sp" class="flex-1 py-1.5 rounded-xl bg-slate-200 text-slate-700 transition">Sangat Penting</button>
+    <button type="button" onclick="setPriorityMdFilter('Penting')" id="pmd-filter-p" class="flex-1 py-1.5 rounded-xl bg-slate-200 text-slate-700 transition">Penting</button>
+    <button type="button" onclick="setPriorityMdFilter('Moderat')" id="pmd-filter-m" class="flex-1 py-1.5 rounded-xl bg-slate-200 text-slate-700 transition">Moderat</button>
+  </div>
+
+  <!-- Container Daftar Kartu Prioritas MD -->
+  <div id="priority-md-list-container" class="space-y-2"></div>
+</div>
+
+<!-- MODAL PARAMETER & KRITERIA URGENSI VISIT MD -->
+<div id="modal-param-md-info" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
+  <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div class="p-3.5 bg-indigo-700 text-white flex justify-between items-center">
+      <div class="flex items-center space-x-2">
+        <i class="fa-solid fa-scale-balanced text-lg"></i>
+        <h4 class="font-bold text-xs">Parameter & Kriteria Priority Visit MD</h4>
+      </div>
+      <button type="button" onclick="closeParamMdModal()" class="text-white/80 hover:text-white">
+        <i class="fa-solid fa-xmark text-base"></i>
+      </button>
+    </div>
+    <div class="p-4 overflow-y-auto space-y-3.5 text-xs flex-1">
+      <div class="space-y-1.5">
+        <h5 class="font-bold text-slate-900 uppercase text-[11px] flex items-center space-x-1">
+          <i class="fa-solid fa-store text-indigo-600"></i>
+          <span>1. Kriteria Prioritas Kunjungan Mitra MD</span>
+        </h5>
+        <div class="space-y-1.5 text-[11px] text-slate-600">
+          <p class="p-2 bg-red-50 border border-red-200 rounded-lg">
+            <strong class="text-red-700">Sangat Penting:</strong> Aging Visit Dealer MD &gt; 15 hari | Assign Concern MD 'Sangat Penting'.
+          </p>
+          <p class="p-2 bg-orange-50 border border-orange-200 rounded-lg">
+            <strong class="text-orange-700">Penting:</strong> Aging Visit Dealer MD &gt; 10 hari | Assign Concern MD 'Penting'.
+          </p>
+          <p class="p-2 bg-amber-50 border border-amber-200 rounded-lg">
+            <strong class="text-amber-700">Moderat:</strong> Aging Visit Dealer MD &gt; 5 hari | Assign Concern MD 'Moderat'.
+          </p>
+          <p class="p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 italic">
+            <strong class="text-slate-700 not-italic">Mitra Closed &amp; Dormant:</strong> Mitra berstatus produktivitas 'Closed' atau 'Dormant' tidak masuk kalkulasi otomatis (Normal), kecuali terdapat Assign Concern khusus MD.
+          </p>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <h5 class="font-bold text-slate-900 uppercase text-[11px] flex items-center space-x-1">
+          <i class="fa-solid fa-circle-check text-emerald-600"></i>
+          <span>2. Kriteria Done / Clear &amp; Pemisahan Aging</span>
+        </h5>
+        <div class="space-y-1.5 text-[11px] text-slate-600">
+          <p class="p-2 bg-emerald-50 border border-emerald-200 rounded-lg">
+            <strong class="text-emerald-800">Done / Clear Kunjungan MD:</strong> Otomatis selesai ketika PIC MD mengirim laporan <strong>Form Visit MD (Aktivitas Maintain)</strong> pada mitra tersebut.
+          </p>
+          <p class="p-2 bg-indigo-50 border border-indigo-200 rounded-lg">
+            <strong class="text-indigo-800">Independen dari FAC:</strong> Perhitungan Aging Visit MD berdiri sendiri (mengikuti PIC Marketing di Cover Area) dan tidak terpengaruh oleh kunjungan tim FAC.
+          </p>
+        </div>
+      </div>
+    </div>
+    <div class="p-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+      <button type="button" onclick="closeParamMdModal()" class="px-4 py-2 bg-slate-800 text-white font-bold rounded-xl text-xs">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL DETAIL PEMICU MITRA MD -->
+<div id="modal-mitra-md-detail" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3">
+  <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+    <div class="p-3.5 bg-slate-900 text-white flex justify-between items-center">
+      <div class="flex items-center space-x-2">
+        <i class="fa-solid fa-briefcase text-indigo-400"></i>
+        <h4 class="font-bold text-xs">Detail Pemicu Mitra (MD)</h4>
+      </div>
+      <button type="button" onclick="closeMitraMdModal()" class="text-white/80 hover:text-white">
+        <i class="fa-solid fa-xmark text-base"></i>
+      </button>
+    </div>
+    <div class="p-4 space-y-2.5 text-xs">
+      <div>
+        <span class="text-[10px] text-slate-400 block">Mitra Dealer:</span>
+        <span id="dtl-md-mitra-name" class="font-bold text-slate-800 text-xs">-</span>
+      </div>
+      <div>
+        <span class="text-[10px] text-slate-400 block">Status Urgensi MD:</span>
+        <span id="dtl-md-mitra-urgency-badge" class="font-bold px-2 py-0.5 rounded text-[10px] inline-block mt-0.5">-</span>
+      </div>
+      <div>
+        <span class="text-[10px] text-slate-400 block">Aging Visit Dealer MD:</span>
+        <span id="dtl-md-mitra-aging" class="font-semibold text-slate-700">- Hari</span>
+      </div>
+      <div>
+        <span class="text-[10px] text-slate-400 block">Alasan Pemicu:</span>
+        <span id="dtl-md-mitra-reason" class="font-semibold text-indigo-800">-</span>
+      </div>
+      <div id="box-dtl-md-mitra-concern" class="hidden">
+        <span class="text-[10px] text-slate-400 block">Catatan Assign Concern MD:</span>
+        <div id="dtl-md-mitra-concern-text" class="p-2 bg-purple-50 border border-purple-200 rounded-xl text-[11px] text-purple-900 mt-1 font-medium">-</div>
+      </div>
+    </div>
+    <div class="p-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+      <button type="button" onclick="closeMitraMdModal()" class="px-4 py-2 bg-slate-800 text-white font-bold rounded-xl text-xs">Tutup</button>
+    </div>
+  </div>
+</div>
