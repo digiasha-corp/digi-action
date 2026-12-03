@@ -2089,7 +2089,11 @@ async function supabaseSubmitGpsMaintenance(data) {
       meta: { act_type: data.act_type, no_fasilitas: data.no_fasilitas }
     });
 
-    return { success: true, maintId };
+    return {
+      success: true,
+      maintId,
+      media: { fotoOldUrl, fotoNewUrl, fotoPosUrl }
+    };
   } catch (err) {
     SystemLogger.log({
       traceId,
@@ -13432,20 +13436,9 @@ async function handleGpsSubmit(e) {
     : catatanTeknis;
 
   const hasValidGeo = CURRENT_USER_GEO && typeof CURRENT_USER_GEO.lat === "number" && !isNaN(CURRENT_USER_GEO.lat) && typeof CURRENT_USER_GEO.long === "number" && !isNaN(CURRENT_USER_GEO.long);
-  const geoText = hasValidGeo ? `${CURRENT_USER_GEO.lat.toFixed(5)}, ${CURRENT_USER_GEO.long.toFixed(5)}` : "-";
   const maintGmapsUrl =
     (GPS_REALTIME_CHECK_STATE?.data?.gmaps_url) ||
     (hasValidGeo ? `https://www.google.com/maps?q=${CURRENT_USER_GEO.lat},${CURRENT_USER_GEO.long}` : "");
-
-  let waText = `*LAPORAN AKTIVITAS GPS MAINTENANCE*\n------------------------------------\n*Aktivitas:* ${actType}\n*Mitra:* ${dealerName}\n*No Fasilitas:* ${noFasilitas || '-'}\n*Kendaraan:* ${nopol} - ${unitDesc}\n`;
-  if (actType === "Ganti GPS") {
-    waText += `• IMEI Dicabut: ${imeiLama} [Foto OK]\n• IMEI Baru: ${imeiBaru} [Foto IMEI & Posisi OK]\n`;
-  } else if (actType === "Cabut GPS") {
-    waText += `• IMEI Dicabut: ${imeiLama} [Foto IMEI Dicabut OK]\n`;
-  } else if (actType === "Pasang GPS") {
-    waText += `• IMEI Terpasang: ${imeiBaru} [Foto IMEI & Posisi OK]\n`;
-  }
-  waText += `• Catatan Teknis: ${finalCatatanTeknis}\n• Geotag: ${geoText}${maintGmapsUrl ? `\n• Link GMaps: ${maintGmapsUrl}` : ""}\n------------------------------------\n_Dikirim via Digiasha Field App_`;
 
   const submitBtn = document.getElementById("btn-submit-gps-btn");
   const origBtnHtml = submitBtn ? submitBtn.innerHTML : "";
@@ -13513,6 +13506,23 @@ async function handleGpsSubmit(e) {
     clearGpsImeiSearchSelection();
     populateGpsDealerDropdown();
     populateIdleImeiOptions();
+
+    const gpsMedia = res.media || {};
+    const shortOldUrl = toShortMediaUrl(gpsMedia.fotoOldUrl || "");
+    const shortNewUrl = toShortMediaUrl(gpsMedia.fotoNewUrl || "");
+    const shortPosUrl = toShortMediaUrl(gpsMedia.fotoPosUrl || "");
+    const newAndPosLinks = [shortNewUrl, shortPosUrl].filter(Boolean).join(" & ");
+
+    let waText = `*LAPORAN AKTIVITAS GPS MAINTENANCE*\n------------------------------------\n*Aktivitas:* ${actType}\n*Mitra:* ${dealerName}\n*No Fasilitas:* ${noFasilitas || '-'}\n*Kendaraan:* ${nopol} - ${unitDesc}\n`;
+    if (actType === "Ganti GPS") {
+      waText += `• IMEI Dicabut: ${imeiLama}${shortOldUrl ? ` - ${shortOldUrl}` : " [Foto OK]"}\n`;
+      waText += `• IMEI Baru: ${imeiBaru}${newAndPosLinks ? ` - ${newAndPosLinks}` : " [Foto IMEI & Posisi OK]"}\n`;
+    } else if (actType === "Cabut GPS") {
+      waText += `• IMEI Dicabut: ${imeiLama}${shortOldUrl ? ` - ${shortOldUrl}` : " [Foto IMEI Dicabut OK]"}\n`;
+    } else if (actType === "Pasang GPS") {
+      waText += `• IMEI Terpasang: ${imeiBaru}${newAndPosLinks ? ` - ${newAndPosLinks}` : " [Foto IMEI & Posisi OK]"}\n`;
+    }
+    waText += `• Catatan Teknis: ${finalCatatanTeknis}${maintGmapsUrl ? `\n• Link GMaps: ${maintGmapsUrl}` : ""}\n------------------------------------\n_Dikirim via Digiasha Field App_`;
 
     openSummaryModal("Laporan Berhasil Dibuat!", "Data tersimpan ke database & siap disalin ke clipboard", waText, "bg-emerald-600");
   } catch (err) {
