@@ -9,6 +9,7 @@ import { DashboardPage } from '@/features/dashboard/pages/DashboardPage'
 import { MenuPage } from '@/features/dashboard/pages/MenuPage'
 import { IzinPage } from '@/features/izin/pages/IzinPage'
 import { OrganizationSettingPage } from '@/features/organization/pages/OrganizationSettingPage'
+import { PersonaliaPage } from '@/features/personalia/pages/PersonaliaPage'
 import { ProfilePage } from '@/features/profile/pages/ProfilePage'
 import { BannerInfoPage } from '@/features/settings/pages/BannerInfoPage'
 import { GpsStockPage } from '@/features/settings/pages/GpsStockPage'
@@ -68,7 +69,7 @@ export function AppRouter() {
           <Route path="/rekap_absen" element={<PlaceholderModule title="Rekap Presensi" />} />
           <Route path="/rekap_tim" element={<PlaceholderModule title="Presensi Tim" />} />
           <Route path="/slip_gaji" element={<PlaceholderModule title="E-Slip Gaji Karyawan" />} />
-          <Route path="/personalia" element={<PlaceholderModule title="Data Karyawan & Personalia" />} />
+          <Route path="/personalia" element={<PersonaliaPage />} />
           <Route path="/ketentuan" element={<KetentuanPage />} />
           <Route path="/support/:type" element={<PlaceholderModule title="Layanan & Support Karyawan" />} />
           <Route path="/cover_area_management" element={<CoverAreaPage />} />

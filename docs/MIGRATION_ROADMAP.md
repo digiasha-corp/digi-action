@@ -50,7 +50,7 @@ Digi-Action/
 - [ ] `pipeline.html` → `src/features/pipeline/`
 - [ ] `priority.html` & `priority_md.html` → `src/features/priority/`
 - [x] `cover_area_management.html` → `src/features/cover-area/` (Setup Wilayah & Mitra + Penugasan PIC FAC & Marketing)
-- [ ] `personalia.html` → `src/features/personalia/`
+- [x] `personalia.html` → `src/features/personalia/` (4 Tab: Data Karyawan + Dossier Edit, Bagan Organisasi, Riwayat Transaksi, Rekap Absensi)
 - [x] `organization_setting.html` → `src/features/organization/` (6 Tab: Unit Organisasi, Master Jabatan + RBAC Single Source of Truth, Level/Grade, Bagan Visual, Work Location, Integrasi SSO)
 - [x] `sop_management.html` & `ketentuan.html` → `src/features/sop/` (Upload/Link PDF, Hak Akses Jabatan, Protected Watermark Viewer)
 - [x] `settings.html` → `src/features/settings/` (In-App Management: Banner Info + Stok GPS CRUD)
