@@ -7,6 +7,7 @@ import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage'
 import { MenuPage } from '@/features/dashboard/pages/MenuPage'
 import { IzinPage } from '@/features/izin/pages/IzinPage'
+import { OrganizationSettingPage } from '@/features/organization/pages/OrganizationSettingPage'
 import { ProfilePage } from '@/features/profile/pages/ProfilePage'
 import { BannerInfoPage } from '@/features/settings/pages/BannerInfoPage'
 import { GpsStockPage } from '@/features/settings/pages/GpsStockPage'
@@ -69,7 +70,7 @@ export function AppRouter() {
           <Route path="/support/:type" element={<PlaceholderModule title="Layanan & Support Karyawan" />} />
           <Route path="/cover_area_management" element={<PlaceholderModule title="Manajemen Cover Area" />} />
           <Route path="/sop_management" element={<PlaceholderModule title="SOP Management" />} />
-          <Route path="/organization_setting" element={<PlaceholderModule title="Organization Setting" />} />
+          <Route path="/organization_setting" element={<OrganizationSettingPage />} />
           <Route path="/banner_info" element={<BannerInfoPage />} />
           <Route path="/stok_gps" element={<GpsStockPage />} />
           <Route path="/settings" element={<Navigate to="/banner_info" replace />} />

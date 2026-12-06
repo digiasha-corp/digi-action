@@ -51,7 +51,7 @@ Digi-Action/
 - [ ] `priority.html` & `priority_md.html` → `src/features/priority/`
 - [ ] `cover_area_management.html` → `src/features/cover-area/`
 - [ ] `personalia.html` → `src/features/personalia/`
-- [ ] `organization_setting.html` → `src/features/organization/`
+- [x] `organization_setting.html` → `src/features/organization/` (6 Tab: Unit Organisasi, Master Jabatan + RBAC Single Source of Truth, Level/Grade, Bagan Visual, Work Location, Integrasi SSO)
 - [ ] `sop_management.html` & `ketentuan.html` → `src/features/sop/`
 - [x] `settings.html` → `src/features/settings/` (In-App Management: Banner Info + Stok GPS CRUD)
 - [ ] `laporan_activity.html` → `src/features/reports/`
