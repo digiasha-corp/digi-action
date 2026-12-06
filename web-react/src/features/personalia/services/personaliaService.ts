@@ -1,5 +1,7 @@
 import type {
   EmployeeDirectoryItem,
+  EmployeeDossierDocument,
+  EmployeePayrollInfo,
   EmployeePersonalDetail,
   EmployeeTransactionItem,
   MonthlyAttendanceSummary,
@@ -9,6 +11,13 @@ import { supabase } from '@/lib/supabase'
 function unwrapSingle<T>(val: T | T[] | null | undefined): T | null {
   if (!val) return null
   return Array.isArray(val) ? (val[0] ?? null) : val
+}
+
+function asRecord(val: unknown): Record<string, unknown> {
+  if (val && typeof val === 'object' && !Array.isArray(val)) {
+    return val as Record<string, unknown>
+  }
+  return {}
 }
 
 export async function fetchEmployeeDirectory(): Promise<EmployeeDirectoryItem[]> {
@@ -23,7 +32,7 @@ export async function fetchEmployeeDirectory(): Promise<EmployeeDirectoryItem[]>
     `,
     )
     .is('deleted_at', null)
-    .order('name', { ascending: true })
+    .order('nip', { ascending: true })
 
   if (error || !Array.isArray(data)) return []
 
@@ -59,17 +68,26 @@ export async function fetchEmployeePersonalDetail(
   const empty: EmployeePersonalDetail = {
     employee_id: employeeId,
     ktp_number: '',
+    npwp: '',
     pob: '',
     dob: '',
     gender: '',
     religion: '',
     marital_status: '',
+    spouse_name: '',
+    children_count: 0,
+    children_names: [],
     phone: '',
+    whatsapp: '',
     address_ktp: '',
     address_domicile: '',
+    domicile_lat: '',
+    domicile_lng: '',
     emergency_contact_name: '',
+    emergency_contact_relation: '',
     emergency_contact_phone: '',
     foto_profile_url: '',
+    documents: [],
   }
 
   const { data, error } = await supabase
@@ -80,37 +98,93 @@ export async function fetchEmployeePersonalDetail(
 
   if (error || !data) return empty
 
+  const extra = asRecord(data.personal_details)
+  const rawChildren = Array.isArray(extra.children_names)
+    ? extra.children_names.map(String).filter(Boolean)
+    : Array.isArray(extra.children)
+      ? extra.children.map(String).filter(Boolean)
+      : []
+
+  const docs: EmployeeDossierDocument[] = []
+  if (data.foto_profile_url) {
+    docs.push({ label: 'Pas Foto Profil', url: String(data.foto_profile_url) })
+  }
+  const extraDocs = asRecord(extra.documents)
+  Object.entries(extraDocs).forEach(([key, val]) => {
+    if (typeof val === 'string' && val.startsWith('http')) {
+      docs.push({ label: key.replace(/_/g, ' ').toUpperCase(), url: val })
+    }
+  })
+
   return {
     employee_id: employeeId,
-    ktp_number: String(data.ktp_number || ''),
-    pob: String(data.pob || ''),
-    dob: String(data.dob || ''),
-    gender: String(data.gender || ''),
-    religion: String(data.religion || ''),
-    marital_status: String(data.marital_status || ''),
-    phone: String(data.phone || ''),
-    address_ktp: String(data.address_ktp || ''),
-    address_domicile: String(data.address_domicile || ''),
-    emergency_contact_name: String(data.emergency_contact_name || ''),
-    emergency_contact_phone: String(data.emergency_contact_phone || ''),
+    ktp_number: String(data.ktp_number || extra.ktp_number || ''),
+    npwp: String(data.npwp || extra.npwp || ''),
+    pob: String(data.pob || extra.pob || ''),
+    dob: String(data.dob || extra.dob || ''),
+    gender: String(data.gender || extra.gender || ''),
+    religion: String(data.religion || extra.religion || ''),
+    marital_status: String(data.marital_status || extra.marital_status || ''),
+    spouse_name: String(extra.spouse_name || ''),
+    children_count: Number(extra.children_count ?? data.number_of_dependents ?? rawChildren.length) || 0,
+    children_names: rawChildren,
+    phone: String(data.phone || extra.phone || ''),
+    whatsapp: String(extra.whatsapp || data.phone || ''),
+    address_ktp: String(data.address_ktp || extra.address_ktp || ''),
+    address_domicile: String(data.address_domicile || extra.address_domicile || ''),
+    domicile_lat: String(extra.domicile_lat || extra.lat || ''),
+    domicile_lng: String(extra.domicile_lng || extra.lng || ''),
+    emergency_contact_name: String(data.emergency_contact_name || extra.emergency_contact_name || ''),
+    emergency_contact_relation: String(
+      data.emergency_contact_relation || extra.emergency_contact_relation || '',
+    ),
+    emergency_contact_phone: String(
+      data.emergency_contact_phone || extra.emergency_contact_phone || '',
+    ),
     foto_profile_url: String(data.foto_profile_url || ''),
+    documents: docs,
   }
 }
 
-export async function updateEmployeeAndDetails(
-  employee: {
-    id: string
-    name: string
-    email: string
-    position_id: string | null
-    location_id: string | null
-    supervisor_id: string | null
-    status_kerja: string
-    tanggal_masuk: string | null
-  },
-  personal: EmployeePersonalDetail,
-): Promise<void> {
-  const { error: empErr } = await supabase
+export async function fetchEmployeePayrollInfo(
+  employeeId: string,
+): Promise<EmployeePayrollInfo | null> {
+  const { data } = await supabase
+    .from('hr_employee_career_histories')
+    .select('*')
+    .eq('employee_id', employeeId)
+    .order('effective_date', { ascending: false })
+    .limit(1)
+
+  const row = Array.isArray(data) && data.length > 0 ? data[0] : null
+  if (!row) return null
+
+  return {
+    basic_salary: Number(row.basic_salary || row.gaji_pokok || 0),
+    allowance_jabatan: Number(row.allowance_jabatan || row.tunjangan_jabatan || 0),
+    allowance_transport: Number(row.allowance_transport || row.tunjangan_transport || 0),
+    allowance_komunikasi: Number(row.allowance_komunikasi || row.tunjangan_komunikasi || 0),
+    allowance_tempat_tinggal: Number(
+      row.allowance_tempat_tinggal || row.tunjangan_tempat_tinggal || 0,
+    ),
+    bank_name: String(row.bank_name || '-'),
+    bank_account_no: String(row.bank_account_no || '-'),
+    bank_account_holder: String(row.bank_account_holder || '-'),
+    effective_date: String(row.effective_date || ''),
+  }
+}
+
+export async function updateEmployeeCore(employee: {
+  id: string
+  name: string
+  email: string
+  position_id: string | null
+  location_id: string | null
+  supervisor_id: string | null
+  status_kerja: string
+  tanggal_masuk: string | null
+}): Promise<void> {
+  const { error } = await supabase
     .from('hr_employees')
     .update({
       name: employee.name.trim(),
@@ -124,36 +198,14 @@ export async function updateEmployeeAndDetails(
     })
     .eq('id', employee.id)
 
-  if (empErr) throw new Error(empErr.message)
-
-  const { error: detErr } = await supabase.from('hr_employee_personal_details').upsert(
-    {
-      employee_id: employee.id,
-      name: employee.name.trim(),
-      email: employee.email.trim() || null,
-      ktp_number: personal.ktp_number.trim() || null,
-      pob: personal.pob.trim() || null,
-      dob: personal.dob || null,
-      gender: personal.gender || null,
-      religion: personal.religion || null,
-      marital_status: personal.marital_status || null,
-      phone: personal.phone.trim() || null,
-      address_ktp: personal.address_ktp.trim() || null,
-      address_domicile: personal.address_domicile.trim() || null,
-      emergency_contact_name: personal.emergency_contact_name.trim() || null,
-      emergency_contact_phone: personal.emergency_contact_phone.trim() || null,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'employee_id' },
-  )
-
-  if (detErr) throw new Error(detErr.message)
+  if (error) throw new Error(error.message)
 }
 
 export async function fetchEmployeeTransactions(
   employees: EmployeeDirectoryItem[],
+  employeeIdFilter?: string,
 ): Promise<EmployeeTransactionItem[]> {
-  const { data, error } = await supabase
+  let query = supabase
     .from('hr_employee_transactions')
     .select(
       'id, employee_id, nip, transaction_types, effective_date, status, employment_status, created_by_nip, created_at',
@@ -161,6 +213,11 @@ export async function fetchEmployeeTransactions(
     .order('created_at', { ascending: false })
     .limit(150)
 
+  if (employeeIdFilter) {
+    query = query.eq('employee_id', employeeIdFilter)
+  }
+
+  const { data, error } = await query
   if (error || !Array.isArray(data)) return []
 
   const empById = new Map(employees.map((e) => [e.id, e]))

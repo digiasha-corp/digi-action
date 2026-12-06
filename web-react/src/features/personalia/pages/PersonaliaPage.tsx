@@ -10,8 +10,8 @@ import { fetchEmployeeDirectory } from '@/features/personalia/services/personali
 type PersonaliaTab = 'detail' | 'chart' | 'history' | 'attendance'
 
 const TABS: { id: PersonaliaTab; label: string; icon: typeof IdCard; iconColor: string }[] = [
-  { id: 'detail', label: 'Data Karyawan', icon: IdCard, iconColor: 'text-emerald-600' },
   { id: 'chart', label: 'Bagan Organisasi', icon: Network, iconColor: 'text-indigo-600' },
+  { id: 'detail', label: 'Data Karyawan', icon: IdCard, iconColor: 'text-emerald-600' },
   { id: 'history', label: 'Riwayat Transaksi', icon: History, iconColor: 'text-amber-500' },
   { id: 'attendance', label: 'Rekap Absensi', icon: CalendarCheck, iconColor: 'text-teal-600' },
 ]
