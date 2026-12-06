@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   Banknote,
   Briefcase,
@@ -7,19 +7,17 @@ import {
   History,
   IdCard,
   Loader2,
+  Lock,
   MapPin,
   PhoneCall,
   User,
   X,
 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { SearchableSelect, type SearchableOption } from '@/components/ui/SearchableSelect'
-import { fetchJobPositions, fetchOrgUnits } from '@/features/organization/services/organizationService'
+import { useState } from 'react'
 import {
   fetchEmployeePayrollInfo,
   fetchEmployeePersonalDetail,
   fetchEmployeeTransactions,
-  updateEmployeeCore,
 } from '@/features/personalia/services/personaliaService'
 import type { EmployeeDirectoryItem } from '@/features/personalia/types'
 import { formatDateId, formatRupiah } from '@/lib/utils'
@@ -32,12 +30,20 @@ interface EmployeeDossierModalProps {
   onClose: () => void
 }
 
-function ReadonlyBox({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+function ReadonlyBox({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string
+  value: string
+  mono?: boolean
+}) {
   return (
     <div>
       <label className="block font-semibold text-slate-700 mb-1">{label}</label>
       <div
-        className={`w-full bg-slate-100 border border-slate-300 rounded-xl p-2.5 text-slate-900 ${
+        className={`w-full bg-slate-100 border border-slate-300 rounded-xl p-2.5 text-slate-900 cursor-not-allowed ${
           mono ? 'font-mono font-bold' : 'font-semibold'
         }`}
       >
@@ -47,12 +53,16 @@ function ReadonlyBox({ label, value, mono = false }: { label: string; value: str
   )
 }
 
+/**
+ * Modal Detail Personalia (5 Tab) — 100% READ-ONLY (Terkunci).
+ * Seluruh perubahan data kepegawaian, jabatan, penempatan, & payroll
+ * wajib dilakukan melalui menu Transaksi Karyawan (dengan audit trail & trigger atasan otomatis Supabase).
+ */
 export function EmployeeDossierModal({
   employee,
   allEmployees,
   onClose,
 }: EmployeeDossierModalProps) {
-  const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState<DossierTab>('personal')
 
   const { data: personal, isLoading: loadingPersonal } = useQuery({
@@ -70,48 +80,9 @@ export function EmployeeDossierModal({
     queryFn: () => fetchEmployeeTransactions(allEmployees, employee.id),
   })
 
-  const { data: positions = [] } = useQuery({
-    queryKey: ['org-positions'],
-    queryFn: fetchJobPositions,
-  })
-  const { data: units = [] } = useQuery({
-    queryKey: ['org-units'],
-    queryFn: fetchOrgUnits,
-  })
-
-  const [jobForm, setJobForm] = useState({
-    name: employee.name,
-    email: employee.email === '-' ? '' : employee.email,
-    position_id: employee.position_id,
-    location_id: employee.location_id,
-    supervisor_id: employee.supervisor_id,
-    status_kerja: employee.status_kerja,
-    tanggal_masuk: employee.tanggal_masuk,
-  })
-
-  const supervisorOptions: SearchableOption[] = allEmployees
-    .filter((e) => e.id !== employee.id && e.is_active)
-    .map((e) => ({
-      value: e.id,
-      label: `${e.name} (${e.nip})`,
-      sublabel: `${e.jabatan} • ${e.cabang}`,
-      searchText: `${e.name} ${e.nip} ${e.jabatan} ${e.cabang}`,
-    }))
-
-  const saveJobMutation = useMutation({
-    mutationFn: () => updateEmployeeCore({ id: employee.id, ...jobForm }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['personalia-employees'] })
-      await queryClient.invalidateQueries({ queryKey: ['org-employee-holders'] })
-      alert('Data kepegawaian berhasil diperbarui!')
-    },
-    onError: (err) => alert(err instanceof Error ? err.message : 'Gagal menyimpan data kepegawaian'),
-  })
-
-  function handleSaveJob(e: FormEvent) {
-    e.preventDefault()
-    saveJobMutation.mutate()
-  }
+  const supervisor = employee.supervisor_id
+    ? allEmployees.find((e) => e.id === employee.supervisor_id)
+    : undefined
 
   const docCount = personal?.documents.length ?? 0
 
@@ -208,7 +179,7 @@ export function EmployeeDossierModal({
           })}
         </div>
 
-        {/* Content Dossier */}
+        {/* Content Dossier (100% Read-Only) */}
         <div className="p-4 sm:p-5 flex-1 overflow-y-auto space-y-4">
           {/* TAB 1: DATA PRIBADI */}
           {activeTab === 'personal' &&
@@ -219,7 +190,6 @@ export function EmployeeDossierModal({
               </div>
             ) : (
               <div className="space-y-3.5">
-                {/* Seksi 1: Identitas Kependudukan */}
                 <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
                   <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
                     Identitas Kependudukan
@@ -239,13 +209,15 @@ export function EmployeeDossierModal({
                   </div>
                 </div>
 
-                {/* Seksi 2: Data Keluarga & Anak */}
                 <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
                   <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
                     Data Keluarga &amp; Anak
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <ReadonlyBox label="Nama Istri / Suami (Pasangan):" value={personal.spouse_name} />
+                    <ReadonlyBox
+                      label="Nama Istri / Suami (Pasangan):"
+                      value={personal.spouse_name}
+                    />
                     <ReadonlyBox label="Jumlah Anak:" value={String(personal.children_count)} />
                   </div>
                   <div>
@@ -268,7 +240,6 @@ export function EmployeeDossierModal({
                   </div>
                 </div>
 
-                {/* Seksi 3: Alamat & Geotagging Domisili */}
                 <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
                   <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
                     Alamat &amp; Geotagging Domisili
@@ -307,7 +278,6 @@ export function EmployeeDossierModal({
                   </div>
                 </div>
 
-                {/* Seksi 4: Kontak & Kontak Darurat */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
                     <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
@@ -332,114 +302,58 @@ export function EmployeeDossierModal({
               </div>
             ))}
 
-          {/* TAB 2: KEPEGAWAIAN */}
+          {/* TAB 2: KEPEGAWAIAN (100% READ-ONLY / TERKUNCI) */}
           {activeTab === 'job' && (
-            <form onSubmit={handleSaveJob} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
-                  <input
-                    type="text"
-                    required
-                    value={jobForm.name}
-                    onChange={(e) => setJobForm({ ...jobForm, name: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Email Kerja</label>
-                  <input
-                    type="email"
-                    value={jobForm.email}
-                    onChange={(e) => setJobForm({ ...jobForm, email: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Jabatan</label>
-                  <select
-                    value={jobForm.position_id || ''}
-                    onChange={(e) =>
-                      setJobForm({ ...jobForm, position_id: e.target.value || null })
-                    }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-semibold"
-                  >
-                    <option value="">-- Pilih Jabatan --</option>
-                    {positions.map((p) => (
-                      <option key={p.id_position} value={p.id_position}>
-                        {p.nama_jabatan}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Unit / Cabang</label>
-                  <select
-                    value={jobForm.location_id || ''}
-                    onChange={(e) =>
-                      setJobForm({ ...jobForm, location_id: e.target.value || null })
-                    }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-semibold"
-                  >
-                    <option value="">-- Pilih Unit --</option>
-                    {units.map((u) => (
-                      <option key={u.id_unit} value={u.id_unit}>
-                        {u.nama_unit}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Status Kerja</label>
-                  <select
-                    value={jobForm.status_kerja}
-                    onChange={(e) => setJobForm({ ...jobForm, status_kerja: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 font-semibold"
-                  >
-                    <option value="PKWTT">PKWTT (Tetap)</option>
-                    <option value="PKWT">PKWT (Kontrak)</option>
-                    <option value="PROBATION">Probation</option>
-                    <option value="MAGANG">Magang</option>
-                    <option value="NONAKTIF">NONAKTIF</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tanggal Masuk</label>
-                  <input
-                    type="date"
-                    value={jobForm.tanggal_masuk || ''}
-                    onChange={(e) =>
-                      setJobForm({ ...jobForm, tanggal_masuk: e.target.value || null })
-                    }
-                    className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5"
-                  />
-                </div>
+            <div className="space-y-3.5">
+              <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-2xl flex items-start gap-2 text-[11px] text-amber-900">
+                <Lock className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  Seluruh data kepegawaian terkunci (Read-Only). Perubahan jabatan, unit, status
+                  kerja, atau kontrak wajib melalui menu <strong>Transaksi Karyawan</strong>.
+                  Atasan langsung otomatis dihitung oleh sistem hierarki database.
+                </span>
               </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Atasan Langsung (PIC Approval)
-                </label>
-                <SearchableSelect
-                  options={supervisorOptions}
-                  value={jobForm.supervisor_id || ''}
-                  onChange={(val) => setJobForm({ ...jobForm, supervisor_id: val || null })}
-                  placeholder="Pilih atasan langsung..."
-                  searchPlaceholder="Cari nama atau NIP atasan..."
+
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
+                <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
+                  Informasi Kepegawaian &amp; Penempatan
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <ReadonlyBox label="NIP:" value={employee.nip} mono />
+                  <ReadonlyBox label="Email Kerja:" value={employee.email} />
+                  <ReadonlyBox label="Jabatan Aktif:" value={employee.jabatan} />
+                  <ReadonlyBox label="Unit / Cabang:" value={employee.cabang} />
+                  <ReadonlyBox label="Status Kerja:" value={employee.status_kerja} />
+                  <ReadonlyBox
+                    label="Status Akun:"
+                    value={employee.is_active ? 'AKTIF' : 'NONAKTIF'}
+                  />
+                  <ReadonlyBox
+                    label="Tanggal Bergabung:"
+                    value={employee.tanggal_masuk ? formatDateId(employee.tanggal_masuk) : '-'}
+                  />
+                  <ReadonlyBox
+                    label="Akhir Kontrak:"
+                    value={
+                      employee.tanggal_selesai_kontrak
+                        ? formatDateId(employee.tanggal_selesai_kontrak)
+                        : '-'
+                    }
+                  />
+                </div>
+                <ReadonlyBox
+                  label="Atasan Langsung (Otomatis dari Hierarki Jabatan & Unit):"
+                  value={
+                    supervisor
+                      ? `${supervisor.name} (${supervisor.nip}) — ${supervisor.jabatan}`
+                      : 'Puncak / Tidak Ada Atasan'
+                  }
                 />
               </div>
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={saveJobMutation.isPending}
-                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow cursor-pointer"
-                >
-                  {saveJobMutation.isPending ? 'Menyimpan...' : 'Simpan Perubahan Kepegawaian'}
-                </button>
-              </div>
-            </form>
+            </div>
           )}
 
-          {/* TAB 3: PAYROLL */}
+          {/* TAB 3: PAYROLL (100% READ-ONLY) */}
           {activeTab === 'payroll' &&
             (loadingPayroll ? (
               <div className="p-10 text-center text-slate-400">
@@ -455,7 +369,9 @@ export function EmployeeDossierModal({
                 <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
                   <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
                     Struktur Remunerasi Aktif{' '}
-                    {payroll.effective_date ? `(Efektif ${formatDateId(payroll.effective_date)})` : ''}
+                    {payroll.effective_date
+                      ? `(Efektif ${formatDateId(payroll.effective_date)})`
+                      : ''}
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <ReadonlyBox label="Gaji Pokok:" value={formatRupiah(payroll.basic_salary)} />
@@ -490,7 +406,7 @@ export function EmployeeDossierModal({
               </div>
             ))}
 
-          {/* TAB 4: HISTORY */}
+          {/* TAB 4: HISTORY (100% READ-ONLY) */}
           {activeTab === 'history' &&
             (loadingHistory ? (
               <div className="p-10 text-center text-slate-400">
@@ -529,7 +445,7 @@ export function EmployeeDossierModal({
               </div>
             ))}
 
-          {/* TAB 5: BERKAS */}
+          {/* TAB 5: BERKAS (100% READ-ONLY) */}
           {activeTab === 'documents' &&
             (docCount === 0 ? (
               <div className="p-8 text-center bg-slate-50 border border-slate-200 rounded-2xl text-slate-500">
