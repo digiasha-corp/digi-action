@@ -27,12 +27,12 @@ Digi-Action/
 - [x] Buat komponen dasar `src/components/ui/` dan adapter `src/lib/native/` (Kamera, GPS, Share/PDF, Platform).
 
 ## Fase 1 — Core Shell & Autentikasi
-- [ ] Setup `src/lib/supabase.ts` & `src/types/database.ts`.
-- [ ] Migrasi `login.html` → `src/features/auth/` (Login, Session persistence, Role Guard: Admin / Leader / Karyawan).
-- [ ] Bangun `AppShell.tsx` (Sidebar Desktop + Bottom Navigation Mobile + Safe-Area iPhone).
+- [x] Setup `src/lib/supabase.ts` & `src/types/database.ts`.
+- [x] Migrasi `login.html` → `src/features/auth/` (Login NIP/Email, Session persistence, RBAC Permissions).
+- [x] Bangun `AppShell.tsx` (Topbar gelap `slate-900` identik Digi-Action v1 + Safe-Area iPhone).
 
 ## Fase 2 — Migrasi Fitur Karyawan Lapangan (Prioritas Mobile & Safari iPhone)
-- [ ] `dashboard.html` → `src/features/dashboard/`
+- [x] `dashboard.html` → `src/features/dashboard/` (Presensi Banner, Carousel `m_announcement`, 4 Grup Launcher Grid + RBAC & Badge Persetujuan)
 - [ ] `absensi.html` → `src/features/absensi/` (Kamera + GPS via `src/lib/native/`)
 - [ ] `visit.html` & `visit_md.html` → `src/features/visit/`
 - [ ] `gps.html` → `src/features/gps/`
