@@ -52,7 +52,7 @@ Digi-Action/
 - [x] `cover_area_management.html` → `src/features/cover-area/` (Setup Wilayah & Mitra + Penugasan PIC FAC & Marketing)
 - [ ] `personalia.html` → `src/features/personalia/`
 - [x] `organization_setting.html` → `src/features/organization/` (6 Tab: Unit Organisasi, Master Jabatan + RBAC Single Source of Truth, Level/Grade, Bagan Visual, Work Location, Integrasi SSO)
-- [ ] `sop_management.html` & `ketentuan.html` → `src/features/sop/`
+- [x] `sop_management.html` & `ketentuan.html` → `src/features/sop/` (Upload/Link PDF, Hak Akses Jabatan, Protected Watermark Viewer)
 - [x] `settings.html` → `src/features/settings/` (In-App Management: Banner Info + Stok GPS CRUD)
 - [ ] `laporan_activity.html` → `src/features/reports/`
 - [ ] Integrasi endpoint `/api/*` (`m.js`, `mceasy.js`, `sync-gps-v2.js`, `sync-mceasy.js`) ke `web-react/api/`.

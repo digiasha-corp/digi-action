@@ -12,6 +12,8 @@ import { OrganizationSettingPage } from '@/features/organization/pages/Organizat
 import { ProfilePage } from '@/features/profile/pages/ProfilePage'
 import { BannerInfoPage } from '@/features/settings/pages/BannerInfoPage'
 import { GpsStockPage } from '@/features/settings/pages/GpsStockPage'
+import { KetentuanPage } from '@/features/sop/pages/KetentuanPage'
+import { SopManagementPage } from '@/features/sop/pages/SopManagementPage'
 
 function PlaceholderModule({ title }: { title: string }) {
   return (
@@ -67,10 +69,10 @@ export function AppRouter() {
           <Route path="/rekap_tim" element={<PlaceholderModule title="Presensi Tim" />} />
           <Route path="/slip_gaji" element={<PlaceholderModule title="E-Slip Gaji Karyawan" />} />
           <Route path="/personalia" element={<PlaceholderModule title="Data Karyawan & Personalia" />} />
-          <Route path="/ketentuan" element={<PlaceholderModule title="Ketentuan & SOP" />} />
+          <Route path="/ketentuan" element={<KetentuanPage />} />
           <Route path="/support/:type" element={<PlaceholderModule title="Layanan & Support Karyawan" />} />
           <Route path="/cover_area_management" element={<CoverAreaPage />} />
-          <Route path="/sop_management" element={<PlaceholderModule title="SOP Management" />} />
+          <Route path="/sop_management" element={<SopManagementPage />} />
           <Route path="/organization_setting" element={<OrganizationSettingPage />} />
           <Route path="/banner_info" element={<BannerInfoPage />} />
           <Route path="/stok_gps" element={<GpsStockPage />} />
