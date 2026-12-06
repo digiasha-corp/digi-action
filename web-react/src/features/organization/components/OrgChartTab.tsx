@@ -462,7 +462,7 @@ export function OrgChartTab() {
                   levelMap={levelMap}
                   holdersByPos={holdersByPos}
                   collapsedIds={collapsedIds}
-                  onToggleCollapse={onToggleCollapse}
+                  onToggleCollapse={handleToggleCollapse}
                 />
               ))}
             </ul>
