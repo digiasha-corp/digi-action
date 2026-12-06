@@ -1,5 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
-import { Loader2, Minus, Network, Plus, RotateCcw, User, Users, ZoomIn, ZoomOut } from 'lucide-react'
+import {
+  Loader2,
+  Minus,
+  Network,
+  Plus,
+  RotateCcw,
+  User,
+  Users,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import {
   fetchJobPositions,
@@ -22,11 +33,10 @@ interface GradeStyle {
   bar: string
   badge: string
   dot: string
-  avatar: string
 }
 
-/** Tinggi 1 baris grade: kartu (144px) + konektor vertikal ul+li (48px) = 192px */
-const CARD_HEIGHT_PX = 144
+/** Tinggi 1 baris grade compact: kartu (96px) + konektor vertikal ul+li (48px) = 144px */
+const CARD_HEIGHT_PX = 96
 const CONNECTOR_HEIGHT_PX = 48
 const ROW_SLOT_PX = CARD_HEIGHT_PX + CONNECTOR_HEIGHT_PX
 
@@ -35,43 +45,36 @@ const GRADE_PALETTE: GradeStyle[] = [
     bar: 'bg-amber-500',
     badge: 'bg-amber-50 text-amber-800 border-amber-300',
     dot: 'bg-amber-500',
-    avatar: 'bg-amber-50 text-amber-700 border-amber-200',
   },
   {
     bar: 'bg-indigo-600',
     badge: 'bg-indigo-50 text-indigo-800 border-indigo-200',
     dot: 'bg-indigo-600',
-    avatar: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   },
   {
     bar: 'bg-purple-600',
     badge: 'bg-purple-50 text-purple-800 border-purple-200',
     dot: 'bg-purple-600',
-    avatar: 'bg-purple-50 text-purple-700 border-purple-200',
   },
   {
     bar: 'bg-teal-600',
     badge: 'bg-teal-50 text-teal-800 border-teal-200',
     dot: 'bg-teal-600',
-    avatar: 'bg-teal-50 text-teal-700 border-teal-200',
   },
   {
     bar: 'bg-blue-600',
     badge: 'bg-blue-50 text-blue-800 border-blue-200',
     dot: 'bg-blue-600',
-    avatar: 'bg-blue-50 text-blue-700 border-blue-200',
   },
   {
     bar: 'bg-emerald-600',
     badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     dot: 'bg-emerald-600',
-    avatar: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   },
   {
     bar: 'bg-slate-500',
     badge: 'bg-slate-100 text-slate-700 border-slate-200',
     dot: 'bg-slate-500',
-    avatar: 'bg-slate-100 text-slate-600 border-slate-200',
   },
 ]
 
@@ -80,11 +83,6 @@ function getGradeStyle(index: number): GradeStyle {
   return GRADE_PALETTE[Math.min(index, GRADE_PALETTE.length - 1)]
 }
 
-/**
- * Bangun tree dengan Grade-Row Alignment ketat:
- * - Tidak akan pernah ada 2 jabatan berbeda Grade di baris horizontal yang sama.
- * - Jabatan dengan Grade sama (misal G6 Taxation Manager & G6 Branch Manager) otomatis sejajar di 1 baris.
- */
 function buildGradeAlignedTree(
   positions: JobPosition[],
   bobotByLevelId: Map<string, number>,
@@ -111,7 +109,6 @@ function buildGradeAlignedTree(
     }
   }
 
-  // 1. Hitung kedalaman internal untuk parent-child yang memiliki Grade sama (misal CEO G9 -> COO G9)
   const maxDepthByBobot = new Map<number, number>()
   function computeDepth(node: OrgTreeNode, parentBobot: number | null, parentSameDepth: number) {
     node.sameGradeDepth = parentBobot === node.bobot ? parentSameDepth + 1 : 0
@@ -119,7 +116,6 @@ function buildGradeAlignedTree(
     if (node.sameGradeDepth + 1 > prevMax) {
       maxDepthByBobot.set(node.bobot, node.sameGradeDepth + 1)
     }
-    // Urutkan anak berdasarkan bobot tertinggi dulu agar bagan simetris & rapi
     node.children.sort((a, b) => b.bobot - a.bobot)
     for (const child of node.children) {
       computeDepth(child, node.bobot, node.sameGradeDepth)
@@ -130,7 +126,6 @@ function buildGradeAlignedTree(
     computeDepth(root, null, 0)
   }
 
-  // 2. Tetapkan baris awal unik untuk setiap Grade (urut dari bobot terbesar/tertinggi)
   const distinctBobots = Array.from(maxDepthByBobot.keys()).sort((a, b) => b - a)
   const startRowByBobot = new Map<number, number>()
   let cursorRow = 0
@@ -139,7 +134,6 @@ function buildGradeAlignedTree(
     cursorRow += maxDepthByBobot.get(bobot) ?? 1
   }
 
-  // 3. Assign rowIndex final (minimal parentRow + 1)
   function assignRows(node: OrgTreeNode, parentRow: number | null) {
     const gradeRow = (startRowByBobot.get(node.bobot) ?? 0) + node.sameGradeDepth
     node.rowIndex = parentRow === null ? gradeRow : Math.max(parentRow + 1, gradeRow)
@@ -161,6 +155,7 @@ interface TreeBranchProps {
   holdersByPos: Map<string, OrgEmployeeHolder[]>
   collapsedIds: Set<string>
   onToggleCollapse: (id: string) => void
+  onSelectPosition: (pos: JobPosition) => void
 }
 
 function TreeBranch({
@@ -170,6 +165,7 @@ function TreeBranch({
   holdersByPos,
   collapsedIds,
   onToggleCollapse,
+  onSelectPosition,
 }: TreeBranchProps) {
   const { position, children, rowIndex } = node
   const hasChildren = children.length > 0
@@ -177,21 +173,15 @@ function TreeBranch({
 
   const gradeInfo = position.level_id ? levelMap.get(position.level_id) : undefined
   const style = gradeInfo?.style ?? GRADE_PALETTE[GRADE_PALETTE.length - 1]
-  const gradeLabel = gradeInfo
-    ? `G${gradeInfo.level.bobot_level} • ${gradeInfo.level.nama_level}`
-    : position.level_id || 'Staff'
+  const gradeShort = gradeInfo ? `G${gradeInfo.level.bobot_level}` : 'Staff'
+  const picCount = (holdersByPos.get(position.id_position) || []).length
 
-  const holders = holdersByPos.get(position.id_position) || []
-  const primaryHolder = holders[0]
-
-  // Hitung panjang batang vertikal tambahan jika node melompati 1+ baris Grade
   const skippedRows =
     parentRowIndex === null ? rowIndex : Math.max(0, rowIndex - (parentRowIndex + 1))
   const extraStemHeight = skippedRows * ROW_SLOT_PX
 
   return (
     <li>
-      {/* Batang vertikal penghubung bila Grade node ini lebih rendah dari baris tepat di bawah atasan */}
       {extraStemHeight > 0 && (
         <div
           className="w-[2px] bg-slate-300 shrink-0"
@@ -201,58 +191,54 @@ function TreeBranch({
       )}
 
       <div
-        className="org-node-card bg-white rounded-2xl border border-slate-200/90 shadow-xs w-56 text-left overflow-hidden flex flex-col justify-between"
+        role="button"
+        tabIndex={0}
+        onClick={() => onSelectPosition(position)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onSelectPosition(position)
+          }
+        }}
+        title="Klik untuk melihat PIC / pejabat pada posisi ini"
+        className="org-node-card bg-white rounded-xl border border-slate-200/90 hover:border-indigo-400 shadow-xs w-44 text-left overflow-hidden flex flex-col justify-between cursor-pointer select-none"
         style={{ height: `${CARD_HEIGHT_PX}px` }}
       >
         <div>
-          {/* Colored Level Grade Top Accent */}
           <div className={`h-1.5 w-full ${style.bar}`} />
-
-          <div className="p-3 pb-2">
-            <div className="flex items-start gap-2.5">
-              <div
-                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${style.avatar}`}
+          <div className="px-2.5 pt-2 pb-1">
+            <div className="flex items-center justify-between gap-1">
+              <span
+                className={`text-[9px] font-bold px-1.5 py-0.5 rounded border leading-none ${style.badge}`}
               >
-                <User className="h-4 w-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <span
-                  className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded border leading-none truncate max-w-full ${style.badge}`}
-                >
-                  {gradeLabel}
-                </span>
-                <h5 className="font-bold text-[11px] text-slate-900 leading-snug mt-1 line-clamp-2">
-                  {position.nama_jabatan}
-                </h5>
-                <p className="text-[10px] text-slate-600 font-medium truncate mt-0.5">
-                  {primaryHolder
-                    ? holders.length > 1
-                      ? `${primaryHolder.name} (+${holders.length - 1})`
-                      : primaryHolder.name
-                    : 'Belum Ditugaskan'}
-                </p>
-                <span className="text-[9px] text-slate-400 font-mono block truncate">
-                  {position.id_position}
-                  {primaryHolder ? ` • ${primaryHolder.nip}` : ''}
-                </span>
-              </div>
+                {gradeShort}
+              </span>
+              <span className="text-[9px] font-mono text-slate-400 truncate">
+                {position.id_position}
+              </span>
             </div>
+            <h5 className="font-bold text-[11px] text-slate-900 leading-tight mt-1.5 line-clamp-2">
+              {position.nama_jabatan}
+            </h5>
           </div>
         </div>
 
-        <div className="px-3 py-1.5 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-[9px] text-slate-500">
-          <span className="font-bold text-indigo-700 inline-flex items-center gap-1">
-            <Users className="h-3 w-3" />
-            {hasChildren ? `${children.length} Bawahan` : 'Pelaksana'}
+        <div className="px-2.5 py-1 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between text-[9px] text-slate-500">
+          <span className="font-semibold text-slate-600 inline-flex items-center gap-1">
+            <Users className="h-2.5 w-2.5 text-indigo-600" />
+            {picCount > 0 ? `${picCount} PIC` : 'Kosong'}
           </span>
           {hasChildren && (
             <button
               type="button"
-              onClick={() => onToggleCollapse(position.id_position)}
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleCollapse(position.id_position)
+              }}
               title={isCollapsed ? 'Tampilkan bawahan' : 'Sembunyikan bawahan'}
-              className="w-5 h-5 rounded-md bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-700 transition cursor-pointer"
+              className="w-4 h-4 rounded bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-700 transition cursor-pointer"
             >
-              {isCollapsed ? <Plus className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+              {isCollapsed ? <Plus className="h-2.5 w-2.5" /> : <Minus className="h-2.5 w-2.5" />}
             </button>
           )}
         </div>
@@ -269,6 +255,7 @@ function TreeBranch({
               holdersByPos={holdersByPos}
               collapsedIds={collapsedIds}
               onToggleCollapse={onToggleCollapse}
+              onSelectPosition={onSelectPosition}
             />
           ))}
         </ul>
@@ -298,8 +285,8 @@ export function OrgChartTab() {
   const [filterUnit, setFilterUnit] = useState('ALL')
   const [zoom, setZoom] = useState(100)
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
+  const [selectedPos, setSelectedPos] = useState<JobPosition | null>(null)
 
-  // Urutkan Grade dari bobot tertinggi (BOD/G9) ke terendah (Staff/G2)
   const sortedLevels = useMemo(
     () => [...levels].sort((a, b) => b.bobot_level - a.bobot_level),
     [levels],
@@ -351,6 +338,12 @@ export function OrgChartTab() {
     })
   }
 
+  const selectedHolders = selectedPos ? holdersByPos.get(selectedPos.id_position) || [] : []
+  const selectedGrade = selectedPos?.level_id ? levelMap.get(selectedPos.level_id) : undefined
+  const selectedParent = selectedPos?.reports_to_unit_id
+    ? positions.find((p) => p.id_position === selectedPos.reports_to_unit_id)
+    : undefined
+
   return (
     <div className="space-y-3">
       {/* Toolbar: Filter Unit + Zoom */}
@@ -358,7 +351,7 @@ export function OrgChartTab() {
         <div>
           <h4 className="text-xs font-bold text-slate-800">Bagan Struktur Organisasi Visual</h4>
           <p className="text-[10px] text-slate-500">
-            Sejajar otomatis per Level Grade — jabatan berbeda Grade tidak berada di baris yang sama
+            Klik kotak jabatan untuk melihat daftar PIC / pejabat yang ditugaskan
           </p>
         </div>
 
@@ -411,7 +404,7 @@ export function OrgChartTab() {
         </div>
       </div>
 
-      {/* Panduan Level Grade (Legend — urut dari Grade tertinggi) */}
+      {/* Panduan Level Grade */}
       {sortedLevels.length > 0 && (
         <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-xs">
           <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
@@ -436,7 +429,7 @@ export function OrgChartTab() {
         </div>
       )}
 
-      {/* Kanvas Org Chart Top-Down Grade-Aligned */}
+      {/* Kanvas Org Chart Top-Down Compact */}
       {isLoading ? (
         <div className="p-10 text-center text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">
           <Loader2 className="h-5 w-5 animate-spin text-indigo-600 mx-auto mb-1.5" />
@@ -463,9 +456,91 @@ export function OrgChartTab() {
                   holdersByPos={holdersByPos}
                   collapsedIds={collapsedIds}
                   onToggleCollapse={handleToggleCollapse}
+                  onSelectPosition={setSelectedPos}
                 />
               ))}
             </ul>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Daftar PIC / Pejabat saat Scorecard Diklik */}
+      {selectedPos && (
+        <div
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setSelectedPos(null)}
+        >
+          <div
+            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden text-xs max-h-[80dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 bg-slate-900 text-white flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-bold">
+                    {selectedPos.id_position}
+                  </span>
+                  {selectedGrade && (
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+                      G{selectedGrade.level.bobot_level} • {selectedGrade.level.nama_level}
+                    </span>
+                  )}
+                </div>
+                <h4 className="font-bold text-sm mt-1.5 leading-snug">{selectedPos.nama_jabatan}</h4>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  Melapor ke: <strong>{selectedParent?.nama_jabatan || 'Puncak / Direksi'}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPos(null)}
+                className="p-1 text-slate-300 hover:text-white cursor-pointer shrink-0"
+                aria-label="Tutup"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  Daftar PIC / Pejabat ({selectedHolders.length})
+                </span>
+              </div>
+
+              {selectedHolders.length === 0 ? (
+                <div className="p-5 text-center bg-slate-50 border border-slate-200 rounded-2xl text-slate-500">
+                  Belum ada karyawan / PIC yang ditugaskan pada posisi ini.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {selectedHolders.map((holder) => (
+                    <div
+                      key={holder.nip}
+                      className="flex items-center gap-3 p-2.5 rounded-2xl bg-slate-50 border border-slate-200"
+                    >
+                      <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center justify-center shrink-0">
+                        <User className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{holder.name}</p>
+                        <p className="text-[10px] font-mono text-slate-500">NIP: {holder.nip}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="p-3 border-t border-slate-200 bg-slate-50 pb-safe">
+              <button
+                type="button"
+                onClick={() => setSelectedPos(null)}
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         </div>
       )}
