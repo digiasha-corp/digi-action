@@ -14,7 +14,9 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { fetchOrgUnits } from '@/features/organization/services/organizationService'
+import { CandidateModal } from '@/features/personalia/components/CandidateModal'
 import { EmployeeDossierModal } from '@/features/personalia/components/EmployeeDossierModal'
+import { EmployeeTransactionModal } from '@/features/personalia/components/EmployeeTransactionModal'
 import type { EmployeeDirectoryItem } from '@/features/personalia/types'
 
 interface EmployeeDirectoryTabProps {
@@ -33,6 +35,8 @@ export function EmployeeDirectoryTab({ employees, isLoading }: EmployeeDirectory
   const [filterStatusKerja, setFilterStatusKerja] = useState('ALL')
   const [filterActive, setFilterActive] = useState('ALL')
   const [selectedEmp, setSelectedEmp] = useState<EmployeeDirectoryItem | null>(null)
+  const [candidateModalOpen, setCandidateModalOpen] = useState(false)
+  const [txModalOpen, setTxModalOpen] = useState(false)
 
   const stats = useMemo(() => {
     const total = employees.length
@@ -132,9 +136,7 @@ export function EmployeeDirectoryTab({ employees, isLoading }: EmployeeDirectory
           <div className="flex items-center space-x-1.5 shrink-0">
             <button
               type="button"
-              onClick={() =>
-                alert('Form input Calon Karyawan akan segera disambungkan pada tahap lanjutan Personalia.')
-              }
+              onClick={() => setCandidateModalOpen(true)}
               className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow flex items-center space-x-1.5 transition cursor-pointer"
             >
               <UserPlus className="h-3.5 w-3.5" />
@@ -143,9 +145,7 @@ export function EmployeeDirectoryTab({ employees, isLoading }: EmployeeDirectory
             </button>
             <button
               type="button"
-              onClick={() =>
-                alert('Form Transaksi Karyawan (Mutasi/Promosi/Kontrak) akan disambungkan pada tahap lanjutan Personalia.')
-              }
+              onClick={() => setTxModalOpen(true)}
               className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow flex items-center space-x-1.5 transition cursor-pointer"
             >
               <Zap className="h-3.5 w-3.5 text-amber-300" />
@@ -291,6 +291,17 @@ export function EmployeeDirectoryTab({ employees, isLoading }: EmployeeDirectory
           employee={selectedEmp}
           allEmployees={employees}
           onClose={() => setSelectedEmp(null)}
+        />
+      )}
+
+      {candidateModalOpen && (
+        <CandidateModal onClose={() => setCandidateModalOpen(false)} />
+      )}
+
+      {txModalOpen && (
+        <EmployeeTransactionModal
+          employees={employees}
+          onClose={() => setTxModalOpen(false)}
         />
       )}
     </div>
