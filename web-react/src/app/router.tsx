@@ -10,6 +10,7 @@ import { MenuPage } from '@/features/dashboard/pages/MenuPage'
 import { IzinPage } from '@/features/izin/pages/IzinPage'
 import { OrganizationSettingPage } from '@/features/organization/pages/OrganizationSettingPage'
 import { PersonaliaPage } from '@/features/personalia/pages/PersonaliaPage'
+import { PersetujuanPage } from '@/features/persetujuan/pages/PersetujuanPage'
 import { ProfilePage } from '@/features/profile/pages/ProfilePage'
 import { BannerInfoPage } from '@/features/settings/pages/BannerInfoPage'
 import { GpsStockPage } from '@/features/settings/pages/GpsStockPage'
@@ -65,7 +66,7 @@ export function AppRouter() {
           <Route path="/history" element={<PlaceholderModule title="Riwayat Aktivitas PIC" />} />
           <Route path="/laporan_activity" element={<PlaceholderModule title="Laporan Activity" />} />
           <Route path="/izin" element={<IzinPage />} />
-          <Route path="/persetujuan" element={<PlaceholderModule title="Pusat Persetujuan" />} />
+          <Route path="/persetujuan" element={<PersetujuanPage />} />
           <Route path="/rekap_absen" element={<PlaceholderModule title="Rekap Presensi" />} />
           <Route path="/rekap_tim" element={<PlaceholderModule title="Presensi Tim" />} />
           <Route path="/slip_gaji" element={<PlaceholderModule title="E-Slip Gaji Karyawan" />} />

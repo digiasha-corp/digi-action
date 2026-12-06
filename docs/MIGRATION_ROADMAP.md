@@ -43,7 +43,7 @@ Digi-Action/
 - [ ] **Milestone Uji Coba:** Deploy preview `web-react/` di Vercel staging & uji di Chrome Android + Safari iPhone.
 
 ## Fase 3 — Migrasi Fitur Admin, Leader & Backoffice
-- [ ] `persetujuan.html` → `src/features/persetujuan/`
+- [x] `persetujuan.html` → `src/features/persetujuan/` (Pusat Persetujuan Tim & Pengajuan Saya: Izin, Transaksi Karir Berjenjang, & Persetujuan Pribadi Elektronik)
 - [ ] `rekap_absen.html` & `rekap_tim.html` → `src/features/rekap/`
 - [ ] `assignment.html` → `src/features/assignment/`
 - [ ] `fac.html` → `src/features/fac/`
