@@ -95,9 +95,17 @@ export function TxCareerSubforms(p: TxCareerSubformsProps) {
     ? activeLevels.filter((l) => Number(l.bobot_level) < currentBobot)
     : activeLevels
 
+  const matchUnitToLocation = (unitWorkLoc: string | null | undefined, selectedLocId: string) => {
+    if (!selectedLocId) return true
+    if (!unitWorkLoc) return false
+    if (unitWorkLoc === selectedLocId) return true
+    const locObj = p.workLocs.find((l) => l.id_work_location === selectedLocId)
+    return Boolean(locObj && unitWorkLoc.toLowerCase() === locObj.nama_lokasi.toLowerCase())
+  }
+
   // Cascade filter Penerimaan
   const penerimaanUnits = p.penerimaanWorkLocId
-    ? p.units.filter((u) => u.work_location_id === p.penerimaanWorkLocId)
+    ? p.units.filter((u) => matchUnitToLocation(u.work_location_id, p.penerimaanWorkLocId))
     : p.units
   const penerimaanPositionsFiltered = p.penerimaanUnitId
     ? activePositions.filter((pos) => !pos.unit_id || pos.unit_id === p.penerimaanUnitId)
@@ -120,7 +128,7 @@ export function TxCareerSubforms(p: TxCareerSubformsProps) {
 
   // Cascade filter Mutasi unit by location
   const mutasiUnits = p.mutasiNewLocId
-    ? p.units.filter((u) => u.work_location_id === p.mutasiNewLocId)
+    ? p.units.filter((u) => matchUnitToLocation(u.work_location_id, p.mutasiNewLocId))
     : p.units
 
   return (

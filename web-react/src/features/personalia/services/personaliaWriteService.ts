@@ -336,10 +336,19 @@ export async function fetchEmployeeTxContext(
     }
   }
 
+  const latestApprovedTx = !isCalon
+    ? (((txApprovedRes.data ?? []) as Record<string, unknown>[])[0] ?? null)
+    : null
+
   return {
     dob,
-    workLocationId: toStr(empRow.work_location_id),
-    unitId: toStr(empRow.unit_id || employee.location_id),
+    workLocationId: toStr(
+      empRow.work_location_id ||
+        latestApprovedTx?.new_location_id ||
+        latestApprovedTx?.work_location_id ||
+        empRow.area_cover,
+    ),
+    unitId: toStr(empRow.unit_id || empRow.location_id || employee.location_id),
     positionId: toStr(empRow.position_id || employee.position_id),
     levelId: toStr(empRow.level_id),
     benefit,

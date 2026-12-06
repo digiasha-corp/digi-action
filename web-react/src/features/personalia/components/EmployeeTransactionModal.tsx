@@ -309,15 +309,30 @@ export function EmployeeTransactionModal({ employees, onClose }: EmployeeTransac
     return lvl ? `${lvl.id_level} - ${lvl.nama_level}` : prevLevelId
   }, [levels, prevLevelId])
 
+  const currentUnitObj = useMemo(
+    () => units.find((u) => u.id_unit === (empCtx?.unitId || selectedEmp?.location_id)),
+    [units, empCtx, selectedEmp],
+  )
+
+  const resolvedPrevWorkLocId = useMemo(
+    () => empCtx?.workLocationId || currentUnitObj?.work_location_id || '',
+    [empCtx, currentUnitObj],
+  )
+
   const prevLocationDisplay = useMemo(() => {
-    const loc = workLocs.find((l) => l.id_work_location === empCtx?.workLocationId)
-    return loc?.nama_lokasi || 'N/A'
-  }, [workLocs, empCtx])
+    const raw = resolvedPrevWorkLocId.trim()
+    if (!raw) return 'N/A'
+    const loc = workLocs.find(
+      (l) =>
+        l.id_work_location === raw ||
+        l.nama_lokasi.toLowerCase() === raw.toLowerCase(),
+    )
+    return loc?.nama_lokasi || raw
+  }, [workLocs, resolvedPrevWorkLocId])
 
   const prevUnitDisplay = useMemo(() => {
-    const unit = units.find((u) => u.id_unit === (empCtx?.unitId || selectedEmp?.location_id))
-    return unit?.nama_unit || selectedEmp?.cabang || 'N/A'
-  }, [units, empCtx, selectedEmp])
+    return currentUnitObj?.nama_unit || selectedEmp?.cabang || 'N/A'
+  }, [currentUnitObj, selectedEmp])
 
   const birthday50 = useMemo(() => compute50thBirthday(empCtx?.dob || ''), [empCtx?.dob])
 
@@ -367,7 +382,7 @@ export function EmployeeTransactionModal({ employees, onClose }: EmployeeTransac
         createdByNip: user?.nip ?? null,
         effectiveDate,
         selectedTypes,
-        prevWorkLocationId: empCtx?.workLocationId || null,
+        prevWorkLocationId: resolvedPrevWorkLocId || null,
         prevUnitId: empCtx?.unitId || selectedEmp.location_id || null,
         prevPositionId: empCtx?.positionId || selectedEmp.position_id || null,
         prevLevelId: prevLevelId || null,
