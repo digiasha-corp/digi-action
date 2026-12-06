@@ -30,6 +30,8 @@ const ROUTE_TITLES: Record<string, string> = {
   '/ketentuan': 'Pustaka Ketentuan & SOP',
   '/sop_management': 'SOP & Policy Management',
   '/organization_setting': 'Organization Setting',
+  '/banner_info': 'Banner Info',
+  '/stok_gps': 'Stok GPS',
 }
 
 const PRIMARY_TABS = [

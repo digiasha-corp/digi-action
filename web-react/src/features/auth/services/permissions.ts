@@ -27,8 +27,19 @@ const ALL_MODULES = [
   'ketentuan',
   'sop_management',
   'organization_setting',
+  'banner_info',
+  'stok_gps',
   'settings',
 ]
+
+function expandSettingsPerms(perms: string[]): string[] {
+  const set = new Set(perms)
+  if (set.has('settings')) {
+    set.add('banner_info')
+    set.add('stok_gps')
+  }
+  return Array.from(set)
+}
 
 /**
  * Ambil daftar permission_code terbaru langsung dari hr_job_position_permissions
@@ -68,7 +79,7 @@ export function getPermissionsForUser(user: AuthUser | null): string[] {
       .map((p) => p.replace('digi_active:', '').replace(':view', ''))
 
     if (digiActivePerms.length > 0) {
-      return Array.from(new Set(digiActivePerms))
+      return expandSettingsPerms(digiActivePerms)
     }
 
     // 2. Fallback untuk format permission legacy (non digi_active)
