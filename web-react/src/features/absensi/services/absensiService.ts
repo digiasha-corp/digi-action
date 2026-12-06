@@ -111,15 +111,49 @@ export function findNearestOffice(
   return nearest
 }
 
+async function compressImageIfNeeded(file: File, maxDimension = 1280, quality = 0.8): Promise<Blob> {
+  if (typeof document === 'undefined' || !file.type.startsWith('image/')) {
+    return file
+  }
+  try {
+    const objectUrl = URL.createObjectURL(file)
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('Gagal memuat gambar'))
+      el.src = objectUrl
+    })
+    URL.revokeObjectURL(objectUrl)
+
+    const scale = Math.min(1, maxDimension / Math.max(img.width, img.height))
+    const width = Math.round(img.width * scale)
+    const height = Math.round(img.height * scale)
+
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.drawImage(img, 0, 0, width, height)
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', quality),
+    )
+    return blob || file
+  } catch {
+    return file
+  }
+}
+
 async function uploadSelfiePhoto(file: File, nip: string): Promise<string> {
   const safeNip = (nip || 'USER').replace(/[^a-zA-Z0-9_-]/g, '')
-  const ext = file.type.includes('png') ? 'png' : 'jpg'
-  const filePath = `absensi/ABS-${safeNip}-${Date.now()}.${ext}`
+  const filePath = `absensi/ABS-${safeNip}-${Date.now()}.jpg`
+  const compressedBlob = await compressImageIfNeeded(file)
 
   const { error: uploadError } = await supabase.storage
     .from(SUPABASE_MEDIA_BUCKET)
-    .upload(filePath, file, {
-      contentType: file.type || 'image/jpeg',
+    .upload(filePath, compressedBlob, {
+      contentType: 'image/jpeg',
       upsert: false,
     })
 

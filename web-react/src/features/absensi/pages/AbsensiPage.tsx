@@ -26,6 +26,12 @@ import { fetchTodayAbsenStatus } from '@/features/dashboard/services/dashboardSe
 import { capturePhoto, getCurrentPosition, type GeoCoordinates } from '@/lib/native'
 import { platform } from '@/lib/platform'
 
+interface CenterNotifState {
+  type: 'success' | 'error'
+  title: string
+  message: string
+}
+
 export function AbsensiPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -56,9 +62,7 @@ export function AbsensiPage() {
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null,
-  )
+  const [centerNotif, setCenterNotif] = useState<CenterNotifState | null>(null)
 
   const acquireLocation = useCallback(async () => {
     setGeoLoading(true)
@@ -97,12 +101,11 @@ export function AbsensiPage() {
   const canTakePhoto = Boolean(geo) && isInsideRadius && !isCompletedToday && !isSubmitting
 
   async function handleTakeSelfie() {
-    setFeedback(null)
-
     if (isCompletedToday) {
-      setFeedback({
+      setCenterNotif({
         type: 'success',
-        text: 'Anda sudah menyelesaikan Absen Datang & Pulang hari ini.',
+        title: 'Presensi Sudah Lengkap',
+        message: 'Anda sudah menyelesaikan Absen Datang & Pulang hari ini.',
       })
       return
     }
@@ -115,9 +118,10 @@ export function AbsensiPage() {
     }
 
     if (isDatang && !isInsideRadius) {
-      setFeedback({
+      setCenterNotif({
         type: 'error',
-        text: `Anda berada di luar radius kantor (${nearest?.distanceMeter ?? '-'}m / Maks ${nearest?.office.maxRadiusMeter ?? 100}m).`,
+        title: 'Di Luar Radius Kantor',
+        message: `Lokasi Anda berada sejauh ${nearest?.distanceMeter ?? '-'} Meter dari ${nearest?.office.name || 'kantor'} (Batas maksimum: ${nearest?.office.maxRadiusMeter ?? 100}m).`,
       })
       return
     }
@@ -143,18 +147,36 @@ export function AbsensiPage() {
       })
 
       if (result.success) {
-        setFeedback({ type: 'success', text: result.message })
         await queryClient.invalidateQueries({ queryKey: ['dashboard-absen-status'] })
+        setCenterNotif({
+          type: 'success',
+          title: 'Presensi Berhasil',
+          message: result.message,
+        })
       } else {
-        setFeedback({ type: 'error', text: result.message })
+        setCenterNotif({
+          type: 'error',
+          title: 'Presensi Ditolak',
+          message: result.message,
+        })
       }
     } catch (err) {
-      setFeedback({
+      setCenterNotif({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal mengirim presensi. Silakan coba lagi.',
+        title: 'Gagal Mengirim Presensi',
+        message:
+          err instanceof Error ? err.message : 'Gagal mengirim presensi. Silakan coba lagi.',
       })
     } finally {
       setIsSubmitting(false)
+    }
+  }
+
+  function handleCloseNotif() {
+    const wasSuccess = centerNotif?.type === 'success'
+    setCenterNotif(null)
+    if (wasSuccess) {
+      navigate('/', { replace: true })
     }
   }
 
@@ -194,35 +216,6 @@ export function AbsensiPage() {
             <DoorOpen className="h-6 w-6 text-amber-400" />
           )}
         </div>
-
-        {/* Feedback Banner */}
-        {feedback && (
-          <div
-            className={`p-3.5 rounded-2xl border text-xs flex items-start justify-between gap-2 ${
-              feedback.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
-            }`}
-          >
-            <div className="flex items-start gap-2">
-              {feedback.type === 'success' ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-              ) : (
-                <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
-              )}
-              <span className="font-semibold">{feedback.text}</span>
-            </div>
-            {feedback.type === 'success' && (
-              <button
-                type="button"
-                onClick={() => navigate('/')}
-                className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-[11px] font-bold shrink-0 cursor-pointer"
-              >
-                Home
-              </button>
-            )}
-          </div>
-        )}
 
         {/* Verifikasi Lokasi & Geotag */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
@@ -335,6 +328,7 @@ export function AbsensiPage() {
           <button
             type="button"
             onClick={() => void handleTakeSelfie()}
+            disabled={isSubmitting}
             className={`w-full border-2 border-dashed rounded-2xl p-7 text-center cursor-pointer transition ${
               canTakePhoto
                 ? isDatang
@@ -389,20 +383,63 @@ export function AbsensiPage() {
           {previewUrl && (
             <div className="relative rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-slate-900">
               <img src={previewUrl} alt="Selfie Preview" className="w-full h-64 object-cover" />
-              {isSubmitting && (
-                <div className="absolute inset-0 bg-black/55 flex items-end p-3.5">
-                  <div className="w-full bg-black/60 backdrop-blur-md rounded-xl p-2.5 text-center text-white">
-                    <p className="text-xs font-bold flex items-center justify-center gap-1.5">
-                      <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
-                      <span>Mengirim Presensi Otomatis...</span>
-                    </p>
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>
       </div>
+
+      {/* OVERLAY LOADING PROSES SUBMIT (Identik v1) */}
+      {isSubmitting && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white p-5 rounded-3xl shadow-2xl flex flex-col items-center space-y-3 max-w-xs w-full text-center">
+            <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+            <div>
+              <h4 className="font-bold text-xs text-slate-800">Menyimpan Presensi...</h4>
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                Mengunggah foto selfie &amp; memverifikasi titik lokasi
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CENTER NOTIFICATION MODAL (Identik showCenterAlertModal v1) */}
+      {centerNotif && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-xs w-full p-5 text-center space-y-3">
+            <div
+              className={`w-14 h-14 rounded-2xl mx-auto flex items-center justify-center ${
+                centerNotif.type === 'success'
+                  ? 'bg-emerald-50 text-emerald-600'
+                  : 'bg-rose-50 text-rose-600'
+              }`}
+            >
+              {centerNotif.type === 'success' ? (
+                <CheckCircle2 className="h-7 w-7" />
+              ) : (
+                <AlertTriangle className="h-7 w-7" />
+              )}
+            </div>
+            <div>
+              <h4 className="text-sm font-bold text-slate-900">{centerNotif.title}</h4>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">{centerNotif.message}</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleCloseNotif}
+              className={`w-full py-2.5 rounded-xl text-xs font-bold text-white shadow transition cursor-pointer ${
+                centerNotif.type === 'success'
+                  ? 'bg-emerald-600 hover:bg-emerald-700'
+                  : 'bg-slate-900 hover:bg-slate-800'
+              }`}
+            >
+              {centerNotif.type === 'success' ? 'OK, Kembali ke Home' : 'Tutup'}
+            </button>
+          </div>
+        </div>
+      )}
     </>
   )
 }

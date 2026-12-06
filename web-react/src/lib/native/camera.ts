@@ -13,8 +13,9 @@ export interface CapturePhotoOptions {
 
 /**
  * Single Native Adapter untuk Kamera.
- * - Web / Safari iPhone: menggunakan input file capture bawaan browser.
- * - Capacitor APK (Fase 4): cukup sambungkan @capacitor/camera di sini tanpa mengubah halaman fitur.
+ * - Web / Safari iPhone / Chrome Android: menggunakan <input type="file"> yang dipasang
+ *   sementara ke document.body agar event `change` tidak hilang saat OS Camera app kembali.
+ * - Capacitor APK (Fase 4): sambungkan @capacitor/camera di sini tanpa mengubah fitur.
  */
 export async function capturePhoto(
   options: CapturePhotoOptions = {},
@@ -29,22 +30,47 @@ export async function capturePhoto(
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = 'image/*'
-    input.capture = facingMode
+    input.setAttribute('capture', facingMode)
+    input.style.position = 'fixed'
+    input.style.left = '-9999px'
+    input.style.top = '0'
+    input.style.opacity = '0'
+    input.style.pointerEvents = 'none'
 
-    input.onchange = () => {
+    let settled = false
+    const cleanup = () => {
+      input.removeEventListener('change', onChange)
+      input.removeEventListener('cancel', onCancel)
+      if (input.parentNode) {
+        input.parentNode.removeChild(input)
+      }
+    }
+
+    const finish = (result: CapturedPhoto | null) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      resolve(result)
+    }
+
+    const onChange = () => {
       const file = input.files?.[0]
       if (!file) {
-        resolve(null)
+        finish(null)
         return
       }
-      resolve({
+      finish({
         file,
         previewUrl: URL.createObjectURL(file),
         mimeType: file.type || 'image/jpeg',
       })
     }
 
-    input.oncancel = () => resolve(null)
+    const onCancel = () => finish(null)
+
+    input.addEventListener('change', onChange)
+    input.addEventListener('cancel', onCancel)
+    document.body.appendChild(input)
     input.click()
   })
 }
