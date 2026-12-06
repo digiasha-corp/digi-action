@@ -19,12 +19,12 @@ Digi-Action/
 ---
 
 ## Fase 0 — Persiapan & Fondasi
-- [ ] Commit / rapikan perubahan yang sedang berlangsung di branch `develop`.
+- [x] Commit / rapikan perubahan yang sedang berlangsung di branch `develop`.
 - [x] Buat & tetapkan `docs/DIGIASHA_MAIN_RULE.md` + Global Rule Antigravity (`~/.gemini/config/GEMINI.md`).
-- [ ] Buat branch baru `feature/react-v2` dari `develop`.
-- [ ] Inisialisasi `web-react/` dengan Vite + React + TypeScript + Tailwind CSS + Lucide + React Router + TanStack Query + Supabase + PWA.
-- [ ] Siapkan `.env.example` dan `.env` lokal (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
-- [ ] Buat komponen dasar `src/components/ui/` dan adapter `src/lib/native/` (Kamera, GPS, Share/PDF, Platform).
+- [x] Buat branch baru `feature/react-v2` dari `develop`.
+- [x] Inisialisasi `web-react/` dengan Vite + React + TypeScript + Tailwind CSS + Lucide + React Router + TanStack Query + Supabase + PWA.
+- [x] Siapkan `.env.example` dan `.env` lokal (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
+- [x] Buat komponen dasar `src/components/ui/` dan adapter `src/lib/native/` (Kamera, GPS, Share/PDF, Platform).
 
 ## Fase 1 — Core Shell & Autentikasi
 - [ ] Setup `src/lib/supabase.ts` & `src/types/database.ts`.
