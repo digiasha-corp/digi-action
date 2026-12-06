@@ -36,7 +36,7 @@ Digi-Action/
 - [x] `absensi.html` → `src/features/absensi/` (Geofence `hr_work_locations`, Kamera + GPS via `src/lib/native/`, Upload Storage + Insert `hr_absensi_log`)
 - [ ] `visit.html` & `visit_md.html` → `src/features/visit/`
 - [ ] `gps.html` → `src/features/gps/`
-- [ ] `izin.html` → `src/features/izin/`
+- [x] `izin.html` → `src/features/izin/` (WFA, Terlambat, Cuti, Sakit + Live PIC Approval + Selfie Auto-Submit)
 - [ ] `history.html` → `src/features/history/`
 - [ ] `slip_gaji.html` → `src/features/slip-gaji/`
 - [x] `profile.html` → `src/features/profile/` (Akun & Rincian Data Kepegawaian)

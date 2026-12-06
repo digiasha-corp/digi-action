@@ -6,6 +6,7 @@ import { useAuth } from '@/features/auth/hooks/AuthContext'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage'
 import { MenuPage } from '@/features/dashboard/pages/MenuPage'
+import { IzinPage } from '@/features/izin/pages/IzinPage'
 import { ProfilePage } from '@/features/profile/pages/ProfilePage'
 
 function PlaceholderModule({ title }: { title: string }) {
@@ -56,7 +57,7 @@ export function AppRouter() {
           <Route path="/assignment" element={<PlaceholderModule title="Assign Concern Visit" />} />
           <Route path="/history" element={<PlaceholderModule title="Riwayat Aktivitas PIC" />} />
           <Route path="/laporan_activity" element={<PlaceholderModule title="Laporan Activity" />} />
-          <Route path="/izin" element={<PlaceholderModule title="Pengajuan Izin" />} />
+          <Route path="/izin" element={<IzinPage />} />
           <Route path="/persetujuan" element={<PlaceholderModule title="Pusat Persetujuan" />} />
           <Route path="/rekap_absen" element={<PlaceholderModule title="Rekap Presensi" />} />
           <Route path="/rekap_tim" element={<PlaceholderModule title="Presensi Tim" />} />
