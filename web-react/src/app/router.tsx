@@ -4,6 +4,7 @@ import { Card, CardTitle } from '@/components/ui/Card'
 import { AbsensiPage } from '@/features/absensi/pages/AbsensiPage'
 import { useAuth } from '@/features/auth/hooks/AuthContext'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
+import { CoverAreaPage } from '@/features/cover-area/pages/CoverAreaPage'
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage'
 import { MenuPage } from '@/features/dashboard/pages/MenuPage'
 import { IzinPage } from '@/features/izin/pages/IzinPage'
@@ -68,7 +69,7 @@ export function AppRouter() {
           <Route path="/personalia" element={<PlaceholderModule title="Data Karyawan & Personalia" />} />
           <Route path="/ketentuan" element={<PlaceholderModule title="Ketentuan & SOP" />} />
           <Route path="/support/:type" element={<PlaceholderModule title="Layanan & Support Karyawan" />} />
-          <Route path="/cover_area_management" element={<PlaceholderModule title="Manajemen Cover Area" />} />
+          <Route path="/cover_area_management" element={<CoverAreaPage />} />
           <Route path="/sop_management" element={<PlaceholderModule title="SOP Management" />} />
           <Route path="/organization_setting" element={<OrganizationSettingPage />} />
           <Route path="/banner_info" element={<BannerInfoPage />} />

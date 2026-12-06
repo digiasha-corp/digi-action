@@ -49,7 +49,7 @@ Digi-Action/
 - [ ] `fac.html` → `src/features/fac/`
 - [ ] `pipeline.html` → `src/features/pipeline/`
 - [ ] `priority.html` & `priority_md.html` → `src/features/priority/`
-- [ ] `cover_area_management.html` → `src/features/cover-area/`
+- [x] `cover_area_management.html` → `src/features/cover-area/` (Setup Wilayah & Mitra + Penugasan PIC FAC & Marketing)
 - [ ] `personalia.html` → `src/features/personalia/`
 - [x] `organization_setting.html` → `src/features/organization/` (6 Tab: Unit Organisasi, Master Jabatan + RBAC Single Source of Truth, Level/Grade, Bagan Visual, Work Location, Integrasi SSO)
 - [ ] `sop_management.html` & `ketentuan.html` → `src/features/sop/`
