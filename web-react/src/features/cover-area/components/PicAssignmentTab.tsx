@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Loader2, Save, UserCheck } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { SearchableSelect, type SearchableOption } from '@/components/ui/SearchableSelect'
 import { updateAreaPics } from '@/features/cover-area/services/coverAreaService'
 import type { CoverArea, PicEmployee } from '@/features/cover-area/types'
 
@@ -16,6 +17,17 @@ export function PicAssignmentTab({ areas, employees, isLoading }: PicAssignmentT
     Record<string, { facId: string; mktId: string }>
   >({})
   const [savedAreaId, setSavedAreaId] = useState<string | null>(null)
+
+  const employeeOptions = useMemo<SearchableOption[]>(
+    () =>
+      employees.map((emp) => ({
+        value: emp.id,
+        label: `${emp.name} (${emp.nip})`,
+        sublabel: `${emp.jabatan} • ${emp.cabang}`,
+        searchText: `${emp.name} ${emp.nip} ${emp.jabatan} ${emp.cabang}`,
+      })),
+    [employees],
+  )
 
   const saveMutation = useMutation({
     mutationFn: ({
@@ -57,7 +69,7 @@ export function PicAssignmentTab({ areas, employees, isLoading }: PicAssignmentT
       <div>
         <h4 className="text-xs font-bold text-slate-800">Matriks Penugasan PIC</h4>
         <p className="text-[10px] text-slate-500">
-          Tugaskan PIC FAC dan PIC Marketing (MD) untuk masing-masing Cover Area
+          Cari &amp; tugaskan PIC FAC dan PIC Marketing (MD) untuk masing-masing Cover Area
         </p>
       </div>
 
@@ -127,41 +139,31 @@ export function PicAssignmentTab({ areas, employees, isLoading }: PicAssignmentT
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
                       PIC FAC
                     </label>
-                    <select
+                    <SearchableSelect
+                      options={employeeOptions}
                       value={draft.facId}
-                      onChange={(e) => updateDraft(area, 'facId', e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 font-semibold text-slate-800"
-                    >
-                      <option value="">-- Belum Ditugaskan --</option>
-                      {employees.map((emp) => (
-                        <option key={emp.id} value={emp.id}>
-                          {emp.name} ({emp.nip}) — {emp.jabatan}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => updateDraft(area, 'facId', val)}
+                      placeholder="Pilih PIC FAC..."
+                      searchPlaceholder="Cari nama, NIP, jabatan, cabang..."
+                    />
                   </div>
 
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
                       PIC Marketing (MD)
                     </label>
-                    <select
+                    <SearchableSelect
+                      options={employeeOptions}
                       value={draft.mktId}
-                      onChange={(e) => updateDraft(area, 'mktId', e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2 font-semibold text-slate-800"
-                    >
-                      <option value="">-- Belum Ditugaskan --</option>
-                      {employees.map((emp) => (
-                        <option key={emp.id} value={emp.id}>
-                          {emp.name} ({emp.nip}) — {emp.jabatan}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => updateDraft(area, 'mktId', val)}
+                      placeholder="Pilih PIC Marketing..."
+                      searchPlaceholder="Cari nama, NIP, jabatan, cabang..."
+                    />
                   </div>
                 </div>
               </div>
