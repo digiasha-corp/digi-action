@@ -29,4 +29,6 @@ export interface ApprovalItem {
   isMyOwn: boolean
   /** True jika butuh Persetujuan Elektronik Pribadi dari karyawan ybs */
   needsPersonalAgreement: boolean
+  /** Raw payload transaksi karir dari hr_employee_transactions untuk render rincian lengkap */
+  rawTx?: Record<string, unknown>
 }

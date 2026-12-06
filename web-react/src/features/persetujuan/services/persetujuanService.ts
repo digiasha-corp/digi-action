@@ -142,6 +142,7 @@ export async function fetchAllApprovals(user: AuthUser): Promise<ApprovalItem[]>
       isForMeAsApprover: isApproverForCurrentStage && rawStatus !== 'PENDING_AGREEMENT',
       isMyOwn,
       needsPersonalAgreement,
+      rawTx: tx as Record<string, unknown>,
     })
   }
 
@@ -284,4 +285,55 @@ export async function submitElectronicAgreement(
     .eq('id', item.txId)
 
   return 'Persetujuan elektronik berhasil dikonfirmasi (APPROVED)!'
+}
+
+/**
+ * Penolakan (Tidak Setuju) pada Persetujuan Elektronik Pribadi oleh Karyawan ybs.
+ * Menyimpan alasan penolakan & mengubah status transaksi menjadi REJECTED.
+ */
+export async function rejectElectronicAgreement(
+  item: ApprovalItem,
+  user: AuthUser,
+  rejectionReason: string,
+): Promise<string> {
+  if (!item.txId) throw new Error('ID transaksi tidak ditemukan.')
+  const reason = rejectionReason.trim()
+  if (!reason) {
+    throw new Error('Alasan ketidaksetujuan wajib diisi!')
+  }
+  const now = new Date().toISOString()
+
+  // 1. Catat ketidaksetujuan ke hr_transaction_agreements (best effort agar audit trail tersimpan)
+  await supabase.from('hr_transaction_agreements').insert({
+    transaction_id: item.txId,
+    employee_id: item.employeeId || user.id,
+    employee_nip: item.nip || user.nip || '',
+    is_agreed: false,
+    agreed_at: now,
+    ip_address: 'Client Web/Mobile',
+    user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : 'Unknown',
+    agreement_statement: `TIDAK SETUJU: ${reason}`,
+    created_at: now,
+  })
+
+  // 2. Tandai transaksi sebagai REJECTED
+  const { error: txErr } = await supabase
+    .from('hr_employee_transactions')
+    .update({ status: 'REJECTED', updated_at: now })
+    .eq('id', item.txId)
+
+  if (txErr) throw new Error(txErr.message)
+
+  // 3. Batalkan/tandai staging approvals yang menunggu
+  await supabase
+    .from('hr_transaction_staging_approvals')
+    .update({
+      status: 'REJECTED',
+      notes: `Ditolak oleh karyawan ybs: ${reason}`,
+      updated_at: now,
+    })
+    .eq('transaction_id', item.txId)
+    .in('status', ['WAITING_AGREEMENT', 'PENDING', 'WAITING'])
+
+  return 'Penolakan persetujuan elektronik berhasil dikirim. Transaksi berstatus REJECTED.'
 }

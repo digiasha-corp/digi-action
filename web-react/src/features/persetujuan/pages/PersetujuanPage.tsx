@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useAuth } from '@/features/auth/hooks/AuthContext'
+import { CareerTxDetailSummary } from '@/features/persetujuan/components/CareerTxDetailSummary'
 import { ElectronicAgreementModal } from '@/features/persetujuan/components/ElectronicAgreementModal'
 import {
   cancelOwnIzin,
@@ -301,9 +302,13 @@ export function PersetujuanPage() {
                 )}
               </div>
 
-              <div className="p-2.5 bg-slate-50 border border-slate-200/70 rounded-xl text-xs text-slate-700">
-                {item.catatan}
-              </div>
+              {item.isCareerTx && item.rawTx ? (
+                <CareerTxDetailSummary item={item} />
+              ) : (
+                <div className="p-2.5 bg-slate-50 border border-slate-200/70 rounded-xl text-xs text-slate-700">
+                  {item.catatan}
+                </div>
+              )}
 
               {/* Action Buttons */}
               {scope === 'INBOX' && item.statusApproval === 'PENDING' && (
@@ -369,8 +374,8 @@ export function PersetujuanPage() {
       {/* Modal Konfirmasi Approve / Reject */}
       {actionModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-5 space-y-4 text-xs">
-            <div className="text-center">
+          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl p-5 space-y-4 text-xs max-h-[90dvh] flex flex-col">
+            <div className="text-center shrink-0">
               <div
                 className={`w-12 h-12 rounded-2xl mx-auto mb-2 flex items-center justify-center ${
                   actionModal.decision === 'APPROVED'
@@ -394,39 +399,47 @@ export function PersetujuanPage() {
               </p>
             </div>
 
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-              <div className="flex justify-between">
-                <span className="text-slate-400">Jenis:</span>
-                <span className="font-bold text-slate-800">{actionModal.item.jenis}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Periode:</span>
-                <span className="font-semibold text-slate-700">
-                  {formatDateId(actionModal.item.tglMulai)}
-                </span>
-              </div>
-              <div className="pt-1">
-                <span className="text-slate-400 block">Alasan / Rincian:</span>
-                <div className="mt-0.5 p-2 bg-white rounded-lg border border-slate-200 text-[11px] max-h-28 overflow-y-auto">
-                  {actionModal.item.catatan}
+            <div className="flex-1 overflow-y-auto space-y-3">
+              {actionModal.item.isCareerTx && actionModal.item.rawTx ? (
+                <CareerTxDetailSummary item={actionModal.item} />
+              ) : (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Jenis:</span>
+                    <span className="font-bold text-slate-800">{actionModal.item.jenis}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Periode:</span>
+                    <span className="font-semibold text-slate-700">
+                      {formatDateId(actionModal.item.tglMulai)}
+                    </span>
+                  </div>
+                  <div className="pt-1">
+                    <span className="text-slate-400 block">Alasan / Rincian:</span>
+                    <div className="mt-0.5 p-2 bg-white rounded-lg border border-slate-200 text-[11px] max-h-28 overflow-y-auto">
+                      {actionModal.item.catatan}
+                    </div>
+                  </div>
                 </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  {actionModal.decision === 'REJECTED'
+                    ? 'Alasan Penolakan:'
+                    : 'Catatan Tambahan Approver (Opsional):'}
+                </label>
+                <input
+                  type="text"
+                  value={approverNotes}
+                  onChange={(e) => setApproverNotes(e.target.value)}
+                  placeholder="Contoh: Disetujui..."
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs outline-none focus:ring-2 focus:ring-indigo-600"
+                />
               </div>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Catatan Tambahan Approver (Opsional):
-              </label>
-              <input
-                type="text"
-                value={approverNotes}
-                onChange={(e) => setApproverNotes(e.target.value)}
-                placeholder="Contoh: Disetujui..."
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs outline-none focus:ring-2 focus:ring-indigo-600"
-              />
-            </div>
-
-            <div className="flex space-x-2">
+            <div className="flex space-x-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setActionModal(null)}
