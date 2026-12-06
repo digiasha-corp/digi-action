@@ -1,0 +1,65 @@
+# 🗺️ ROADMAP MIGRASI DIGI-ACTION (HTML/Vanilla JS → React + Capacitor)
+
+> **Acuan Standar:** [DIGIASHA_MAIN_RULE.md](./DIGIASHA_MAIN_RULE.md)
+> **Prinsip:** Zero Downtime — versi lama di root (`index.html`, `app.js`, `screens/`, `api/`) tetap berjalan normal di Production sampai versi React 100% lulus uji.
+
+---
+
+## Struktur Kerja Side-by-Side
+```text
+Digi-Action/
+├── index.html, app.js, screens/, api/   <-- Versi v1 (Live Production, tidak diganggu)
+├── supabase/                            <-- Database Supabase bersama
+├── docs/
+│   ├── DIGIASHA_MAIN_RULE.md            <-- Main Rule Ekosistem DigiasHa
+│   └── MIGRATION_ROADMAP.md             <-- Dokumen roadmap ini
+└── web-react/                           <-- Project v2 (React + Vite + Tailwind + Capacitor)
+```
+
+---
+
+## Fase 0 — Persiapan & Fondasi
+- [ ] Commit / rapikan perubahan yang sedang berlangsung di branch `develop`.
+- [x] Buat & tetapkan `docs/DIGIASHA_MAIN_RULE.md` + Global Rule Antigravity (`~/.gemini/config/GEMINI.md`).
+- [ ] Buat branch baru `feature/react-v2` dari `develop`.
+- [ ] Inisialisasi `web-react/` dengan Vite + React + TypeScript + Tailwind CSS + Lucide + React Router + TanStack Query + Supabase + PWA.
+- [ ] Siapkan `.env.example` dan `.env` lokal (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
+- [ ] Buat komponen dasar `src/components/ui/` dan adapter `src/lib/native/` (Kamera, GPS, Share/PDF, Platform).
+
+## Fase 1 — Core Shell & Autentikasi
+- [ ] Setup `src/lib/supabase.ts` & `src/types/database.ts`.
+- [ ] Migrasi `login.html` → `src/features/auth/` (Login, Session persistence, Role Guard: Admin / Leader / Karyawan).
+- [ ] Bangun `AppShell.tsx` (Sidebar Desktop + Bottom Navigation Mobile + Safe-Area iPhone).
+
+## Fase 2 — Migrasi Fitur Karyawan Lapangan (Prioritas Mobile & Safari iPhone)
+- [ ] `dashboard.html` → `src/features/dashboard/`
+- [ ] `absensi.html` → `src/features/absensi/` (Kamera + GPS via `src/lib/native/`)
+- [ ] `visit.html` & `visit_md.html` → `src/features/visit/`
+- [ ] `gps.html` → `src/features/gps/`
+- [ ] `izin.html` → `src/features/izin/`
+- [ ] `history.html` → `src/features/history/`
+- [ ] `slip_gaji.html` → `src/features/slip-gaji/`
+- [ ] `profile.html` & `onboarding.html` → `src/features/profile/`
+- [ ] **Milestone Uji Coba:** Deploy preview `web-react/` di Vercel staging & uji di Chrome Android + Safari iPhone.
+
+## Fase 3 — Migrasi Fitur Admin, Leader & Backoffice
+- [ ] `persetujuan.html` → `src/features/persetujuan/`
+- [ ] `rekap_absen.html` & `rekap_tim.html` → `src/features/rekap/`
+- [ ] `assignment.html` → `src/features/assignment/`
+- [ ] `fac.html` → `src/features/fac/`
+- [ ] `pipeline.html` → `src/features/pipeline/`
+- [ ] `priority.html` & `priority_md.html` → `src/features/priority/`
+- [ ] `cover_area_management.html` → `src/features/cover-area/`
+- [ ] `personalia.html` → `src/features/personalia/`
+- [ ] `organization_setting.html` → `src/features/organization/`
+- [ ] `sop_management.html` & `ketentuan.html` → `src/features/sop/`
+- [ ] `laporan_activity.html` & `settings.html` → `src/features/reports/` & `src/features/settings/`
+- [ ] Integrasi endpoint `/api/*` (`m.js`, `mceasy.js`, `sync-gps-v2.js`, `sync-mceasy.js`) ke `web-react/api/`.
+- [ ] **Milestone Cutover Web:** Uji 100% fitur di staging → ganti Vercel Production Root Directory ke `web-react/` → arsipkan file lama ke `legacy/` setelah stabil.
+
+## Fase 4 — Build Native Android APK (Capacitor)
+- [ ] Jalankan `npx cap init` & `npx cap add android` di `web-react/`.
+- [ ] Pasang & hubungkan plugin native di `src/lib/native/` (`@capacitor/camera`, `@capacitor/geolocation`, `@capacitor/app`, `@capacitor/status-bar`, `@capacitor/push-notifications`, `@capacitor/filesystem`, `@capacitor/share`).
+- [ ] Konfigurasi `AndroidManifest.xml` (izin Kamera, GPS, Internet) & Splash Screen / App Icon.
+- [ ] Uji APK Debug/Staging di perangkat Android fisik (tes Absensi, Visit, Kamera, GPS, PDF, Tombol Back).
+- [ ] Build Signed Release APK / AAB untuk distribusi internal / Google Play Store.
