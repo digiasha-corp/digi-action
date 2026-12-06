@@ -45,7 +45,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0 10px;
+  padding: 24px 10px 0 10px;
+}
+
+.org-tree > ul > li {
+  padding-top: 0;
 }
 
 .org-tree li::before,
@@ -101,6 +105,8 @@
 }
 
 .org-node-card {
+  position: relative;
+  z-index: 1;
   transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s ease;
 }
 
