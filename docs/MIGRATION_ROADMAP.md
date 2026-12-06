@@ -53,7 +53,8 @@ Digi-Action/
 - [ ] `personalia.html` → `src/features/personalia/`
 - [ ] `organization_setting.html` → `src/features/organization/`
 - [ ] `sop_management.html` & `ketentuan.html` → `src/features/sop/`
-- [ ] `laporan_activity.html` & `settings.html` → `src/features/reports/` & `src/features/settings/`
+- [x] `settings.html` → `src/features/settings/` (In-App Management: Banner Info + Stok GPS CRUD)
+- [ ] `laporan_activity.html` → `src/features/reports/`
 - [ ] Integrasi endpoint `/api/*` (`m.js`, `mceasy.js`, `sync-gps-v2.js`, `sync-mceasy.js`) ke `web-react/api/`.
 - [ ] **Milestone Cutover Web:** Uji 100% fitur di staging → ganti Vercel Production Root Directory ke `web-react/` → arsipkan file lama ke `legacy/` setelah stabil.
 

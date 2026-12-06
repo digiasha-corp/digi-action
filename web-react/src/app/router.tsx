@@ -8,6 +8,7 @@ import { DashboardPage } from '@/features/dashboard/pages/DashboardPage'
 import { MenuPage } from '@/features/dashboard/pages/MenuPage'
 import { IzinPage } from '@/features/izin/pages/IzinPage'
 import { ProfilePage } from '@/features/profile/pages/ProfilePage'
+import { SettingsPage } from '@/features/settings/pages/SettingsPage'
 
 function PlaceholderModule({ title }: { title: string }) {
   return (
@@ -68,7 +69,7 @@ export function AppRouter() {
           <Route path="/cover_area_management" element={<PlaceholderModule title="Manajemen Cover Area" />} />
           <Route path="/sop_management" element={<PlaceholderModule title="SOP Management" />} />
           <Route path="/organization_setting" element={<PlaceholderModule title="Organization Setting" />} />
-          <Route path="/settings" element={<PlaceholderModule title="In-App Management" />} />
+          <Route path="/settings" element={<SettingsPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
