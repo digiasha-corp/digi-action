@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/((?!api/|assets/|logo-digi-action\\.png|manifest\\.webmanifest).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

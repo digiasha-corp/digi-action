@@ -33,13 +33,13 @@ Digi-Action/
 
 ## Fase 2 — Migrasi Fitur Karyawan Lapangan (Prioritas Mobile & Safari iPhone)
 - [x] `dashboard.html` → `src/features/dashboard/` (Presensi Banner, Carousel `m_announcement`, 4 Grup Launcher Grid + RBAC & Badge Persetujuan)
-- [ ] `absensi.html` → `src/features/absensi/` (Kamera + GPS via `src/lib/native/`)
+- [x] `absensi.html` → `src/features/absensi/` (Geofence `hr_work_locations`, Kamera + GPS via `src/lib/native/`, Upload Storage + Insert `hr_absensi_log`)
 - [ ] `visit.html` & `visit_md.html` → `src/features/visit/`
 - [ ] `gps.html` → `src/features/gps/`
 - [ ] `izin.html` → `src/features/izin/`
 - [ ] `history.html` → `src/features/history/`
 - [ ] `slip_gaji.html` → `src/features/slip-gaji/`
-- [ ] `profile.html` & `onboarding.html` → `src/features/profile/`
+- [x] `profile.html` → `src/features/profile/` (Akun & Rincian Data Kepegawaian)
 - [ ] **Milestone Uji Coba:** Deploy preview `web-react/` di Vercel staging & uji di Chrome Android + Safari iPhone.
 
 ## Fase 3 — Migrasi Fitur Admin, Leader & Backoffice

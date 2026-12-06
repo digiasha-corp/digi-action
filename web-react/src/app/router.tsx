@@ -1,13 +1,12 @@
-import { Smartphone } from 'lucide-react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/app/layouts/AppShell'
 import { Card, CardTitle } from '@/components/ui/Card'
+import { AbsensiPage } from '@/features/absensi/pages/AbsensiPage'
 import { useAuth } from '@/features/auth/hooks/AuthContext'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage'
 import { MenuPage } from '@/features/dashboard/pages/MenuPage'
 import { ProfilePage } from '@/features/profile/pages/ProfilePage'
-import { platform } from '@/lib/platform'
 
 function PlaceholderModule({ title }: { title: string }) {
   return (
@@ -17,30 +16,6 @@ function PlaceholderModule({ title }: { title: string }) {
         Modul ini sedang dalam antrean migrasi Fase 2–3 sesuai Roadmap Digi-Action v2.
       </p>
     </Card>
-  )
-}
-
-function AbsensiRoutePlaceholder() {
-  const isNative = platform.isNative()
-
-  return (
-    <>
-      {!isNative && (
-        <Card className="hidden md:flex flex-col items-center text-center py-10 rounded-3xl">
-          <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-3">
-            <Smartphone className="h-6 w-6" />
-          </div>
-          <CardTitle>Presensi Khusus Perangkat Mobile</CardTitle>
-          <p className="text-xs sm:text-sm text-slate-500 max-w-md mt-1">
-            Fitur Presensi Online hanya tersedia pada tampilan Mobile (HP) atau Aplikasi Native
-            Android/iOS Digi Action.
-          </p>
-        </Card>
-      )}
-      <div className={isNative ? 'block' : 'block md:hidden'}>
-        <PlaceholderModule title="Presensi Kehadiran" />
-      </div>
-    </>
   )
 }
 
@@ -70,7 +45,7 @@ export function AppRouter() {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/menu" element={<MenuPage />} />
           <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/absensi" element={<AbsensiRoutePlaceholder />} />
+          <Route path="/absensi" element={<AbsensiPage />} />
           <Route path="/priority" element={<PlaceholderModule title="Priority FAC" />} />
           <Route path="/visit" element={<PlaceholderModule title="Form Visit FAC" />} />
           <Route path="/priority_md" element={<PlaceholderModule title="Priority Visit MD" />} />
