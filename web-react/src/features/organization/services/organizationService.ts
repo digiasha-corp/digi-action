@@ -283,3 +283,25 @@ export async function toggleSsoClientStatus(clientId: string, isActive: boolean)
     .eq('client_id', clientId)
   if (error) throw new Error(error.message)
 }
+
+export interface OrgEmployeeHolder {
+  nip: string
+  name: string
+  position_id: string | null
+}
+
+export async function fetchOrgEmployeeHolders(): Promise<OrgEmployeeHolder[]> {
+  const { data, error } = await supabase
+    .from('hr_employees')
+    .select('nip, name, position_id, status_kerja, deleted_at')
+    .is('deleted_at', null)
+
+  if (error || !Array.isArray(data)) return []
+  return data
+    .filter((row) => String(row.status_kerja || '').toUpperCase() !== 'NONAKTIF')
+    .map((row) => ({
+      nip: String(row.nip || '-'),
+      name: String(row.name || 'Karyawan'),
+      position_id: (row.position_id as string | null) ?? null,
+    }))
+}
