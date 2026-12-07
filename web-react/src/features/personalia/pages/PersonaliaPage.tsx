@@ -76,7 +76,7 @@ export function PersonaliaPage() {
       )}
       {activeTab === 'chart' && <OrgChartTab />}
       {activeTab === 'history' && <EmployeeTransactionsTab employees={employees} />}
-      {activeTab === 'attendance' && <AttendanceRecapTab />}
+      {activeTab === 'attendance' && <AttendanceRecapTab employees={employees} />}
     </div>
   )
 }
