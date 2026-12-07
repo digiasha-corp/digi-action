@@ -743,3 +743,18 @@ export async function submitEmployeeTransaction(
 
   return { id: txId, status: initialStatus, needsAgreement }
 }
+
+/**
+ * Admin Reset Password Karyawan via RPC Supabase `admin_reset_employee_password`.
+ * Identik dengan window.adminResetEmployeePassword di Digi-Action v1.
+ */
+export async function adminResetEmployeePassword(targetNip: string): Promise<void> {
+  const cleanNip = targetNip.trim()
+  if (!cleanNip) throw new Error('NIP karyawan tidak valid.')
+  const { error } = await supabase.rpc('admin_reset_employee_password', {
+    target_nip: cleanNip,
+  })
+  if (error) {
+    throw new Error(error.message || 'Gagal mereset kata sandi karyawan.')
+  }
+}

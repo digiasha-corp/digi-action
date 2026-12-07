@@ -206,3 +206,27 @@ export async function logoutSession(): Promise<void> {
     // ignore signOut network error
   }
 }
+
+export async function changeOwnPassword(user: AuthUser, newPassword: string): Promise<void> {
+  const clean = newPassword.trim()
+  if (clean.length < 6) {
+    throw new Error('Kata sandi baru minimal 6 karakter.')
+  }
+
+  const { error: authErr } = await supabase.auth.updateUser({ password: clean })
+  if (authErr) {
+    throw new Error(authErr.message || 'Gagal memperbarui kata sandi.')
+  }
+
+  if (user.nip) {
+    await supabase
+      .from('hr_employees')
+      .update({ must_change_password: false })
+      .eq('nip', user.nip)
+  } else if (user.id) {
+    await supabase
+      .from('hr_employees')
+      .update({ must_change_password: false })
+      .eq('id', user.id)
+  }
+}

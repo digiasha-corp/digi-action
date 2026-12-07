@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Clock,
   FileSignature,
@@ -17,6 +17,7 @@ import { fetchOrgUnits } from '@/features/organization/services/organizationServ
 import { CandidateModal } from '@/features/personalia/components/CandidateModal'
 import { EmployeeDossierModal } from '@/features/personalia/components/EmployeeDossierModal'
 import { EmployeeTransactionModal } from '@/features/personalia/components/EmployeeTransactionModal'
+import { adminResetEmployeePassword } from '@/features/personalia/services/personaliaWriteService'
 import type { EmployeeDirectoryItem } from '@/features/personalia/types'
 
 interface EmployeeDirectoryTabProps {
@@ -25,10 +26,35 @@ interface EmployeeDirectoryTabProps {
 }
 
 export function EmployeeDirectoryTab({ employees, isLoading }: EmployeeDirectoryTabProps) {
+  const queryClient = useQueryClient()
   const { data: units = [] } = useQuery({
     queryKey: ['org-units'],
     queryFn: fetchOrgUnits,
   })
+
+  const [resettingNip, setResettingNip] = useState<string | null>(null)
+  const resetPasswordMutation = useMutation({
+    mutationFn: (emp: EmployeeDirectoryItem) => adminResetEmployeePassword(emp.nip),
+    onMutate: (emp) => setResettingNip(emp.nip),
+    onSuccess: async (_, emp) => {
+      await queryClient.invalidateQueries({ queryKey: ['personalia-employees'] })
+      alert(
+        `Kata sandi untuk ${emp.name} (${emp.nip}) berhasil direset! Karyawan wajib membuat kata sandi baru saat login berikutnya.`,
+      )
+    },
+    onError: (err) => {
+      alert(`Gagal mereset sandi: ${err instanceof Error ? err.message : 'Terjadi kesalahan'}`)
+    },
+    onSettled: () => setResettingNip(null),
+  })
+
+  function handleResetPassword(emp: EmployeeDirectoryItem) {
+    const ok = window.confirm(
+      `KONFIRMASI RESET SANDI\n\nNIP: ${emp.nip}\nNama: ${emp.name}\n\nKata sandi karyawan ini akan diatur ulang ke kata sandi awal dan karyawan wajib membuat kata sandi baru saat masuk berikutnya.\n\nApakah Anda yakin ingin melanjutkan?`,
+    )
+    if (!ok) return
+    resetPasswordMutation.mutate(emp)
+  }
 
   const [search, setSearch] = useState('')
   const [filterUnit, setFilterUnit] = useState('ALL')
@@ -263,13 +289,16 @@ export function EmployeeDirectoryTab({ employees, isLoading }: EmployeeDirectory
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() =>
-                    alert(`Reset password untuk ${emp.name} (${emp.nip}) — hubungi Super Admin atau gunakan RPC reset.`)
-                  }
+                  disabled={resettingNip === emp.nip}
+                  onClick={() => handleResetPassword(emp)}
                   title="Reset Password Karyawan"
-                  className="w-9 h-9 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-500 border border-rose-100 flex items-center justify-center transition cursor-pointer"
+                  className="w-9 h-9 rounded-xl bg-rose-50 hover:bg-rose-100 disabled:opacity-60 text-rose-500 border border-rose-100 flex items-center justify-center transition cursor-pointer"
                 >
-                  <KeyRound className="h-4 w-4" />
+                  {resettingNip === emp.nip ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <KeyRound className="h-4 w-4" />
+                  )}
                 </button>
                 <button
                   type="button"

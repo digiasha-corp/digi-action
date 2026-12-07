@@ -1,6 +1,7 @@
 import { ChevronLeft, Home, LayoutGrid, Power, User } from 'lucide-react'
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { ForceChangePasswordModal } from '@/features/auth/components/ForceChangePasswordModal'
 import { useAuth } from '@/features/auth/hooks/AuthContext'
 import { cn } from '@/lib/utils'
 
@@ -176,6 +177,8 @@ export function AppShell() {
           ))}
         </div>
       </nav>
+      {/* MODAL WAJIB GANTI SANDI (setelah direset Admin) */}
+      <ForceChangePasswordModal />
     </div>
   )
 }

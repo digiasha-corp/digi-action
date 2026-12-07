@@ -25,6 +25,7 @@ interface AuthContextValue {
   isAuthenticated: boolean
   login: (identifier: string, password: string) => Promise<LoginResult>
   logout: () => Promise<void>
+  markPasswordChanged: () => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -68,6 +69,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }, [])
 
+  const markPasswordChanged = useCallback(() => {
+    setUser((prev) => {
+      if (!prev) return prev
+      const updated: AuthUser = { ...prev, status_ganti_pass: false }
+      saveStoredAuthUser(updated)
+      return updated
+    })
+  }, [])
+
   const permissions = useMemo(() => getPermissionsForUser(user), [user])
 
   const value = useMemo<AuthContextValue>(
@@ -77,8 +87,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: Boolean(user),
       login,
       logout,
+      markPasswordChanged,
     }),
-    [user, permissions, login, logout],
+    [user, permissions, login, logout, markPasswordChanged],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
