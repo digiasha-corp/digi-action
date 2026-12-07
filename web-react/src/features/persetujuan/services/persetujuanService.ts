@@ -228,7 +228,140 @@ export async function processCareerTxStageApproval(
       .update({ status: 'APPROVED', updated_at: now })
       .eq('id', txId)
     if (error) throw new Error(error.message)
+    await applyApprovedTransactionToEmployee(txId)
   }
+}
+
+/**
+ * Terapkan perubahan transaksi yang sudah FINAL APPROVED ke tabel master `hr_employees`
+ * dan `hr_employee_personal_details` (identik dengan applyApprovedTransactionToEmployee di v1).
+ * Khusus Resign / PHK / Pensiun: mengosongkan Jabatan (position_id), Unit Kerja (location_id),
+ * dan Atasan Langsung (supervisor_id) menjadi NULL serta mengisi deleted_at & status_kerja.
+ */
+async function applyApprovedTransactionToEmployee(txId: string): Promise<void> {
+  const { data: tx } = await supabase
+    .from('hr_employee_transactions')
+    .select('*')
+    .eq('id', txId)
+    .maybeSingle()
+
+  if (!tx || !tx.employee_id) return
+
+  const types = Array.isArray(tx.transaction_types)
+    ? (tx.transaction_types as unknown[]).map(String)
+    : tx.transaction_types
+      ? [String(tx.transaction_types)]
+      : []
+
+  const isPenerimaan = types.includes('Penerimaan Karyawan') || Boolean(tx.is_new_hire)
+  const todayStr = new Date().toISOString().slice(0, 10)
+  const effDate = tx.effective_date ? String(tx.effective_date) : ''
+
+  // Jika effective_date masih di masa depan (selain Penerimaan), tunda hingga tanggal berlaku
+  if (!isPenerimaan && effDate && effDate > todayStr) {
+    return
+  }
+
+  const now = new Date().toISOString()
+  const updatePayload: Record<string, unknown> = { updated_at: now }
+
+  if (isPenerimaan) {
+    if (tx.nip && tx.nip !== 'N/A' && tx.nip !== 'AUTO_GENERATE' && !String(tx.nip).startsWith('CAND-')) {
+      updatePayload.nip = tx.nip
+    }
+    if (tx.unit_id || tx.work_location_id) {
+      updatePayload.location_id = tx.unit_id || tx.work_location_id
+    }
+    if (tx.position_id) updatePayload.position_id = tx.position_id
+    updatePayload.status_kerja = tx.employment_status || 'PKWT'
+    if (tx.join_date) updatePayload.tanggal_masuk = tx.join_date
+    if (tx.contract_end_date) updatePayload.tanggal_selesai_kontrak = tx.contract_end_date
+  }
+
+  if (types.includes('Tetap (PKWTT)')) {
+    updatePayload.status_kerja = 'PKWTT'
+    updatePayload.tanggal_selesai_kontrak = null
+  }
+
+  if (types.includes('Pengangkatan Kontrak') || types.includes('Perpanjang Kontrak')) {
+    updatePayload.status_kerja = 'PKWT'
+    if (tx.contract_end_date) updatePayload.tanggal_selesai_kontrak = tx.contract_end_date
+  }
+
+  if (tx.new_position_id) {
+    updatePayload.position_id = tx.new_position_id
+  } else if (tx.position_id && !updatePayload.position_id) {
+    updatePayload.position_id = tx.position_id
+  }
+
+  if (tx.new_unit_id) {
+    updatePayload.location_id = tx.new_unit_id
+  } else if (tx.new_location_id) {
+    updatePayload.location_id = tx.new_location_id
+  }
+
+  // J/K/L: Pengakhiran Hubungan Kerja (Resign / PHK / Pensiun)
+  // Kosongkan jabatan, unit kerja, penempatan, dan atasan langsung menjadi NULL
+  const isResignTx = types.some((t) => t.toLowerCase().includes('resign'))
+  const isPhkTx = types.some((t) => t.toLowerCase().includes('phk'))
+  const isPensiunTx = types.some((t) => t.toLowerCase().includes('pensiun'))
+  if (isResignTx || isPhkTx || isPensiunTx) {
+    updatePayload.deleted_at = effDate ? `${effDate}T00:00:00Z` : now
+    updatePayload.status_kerja = isResignTx ? 'RESIGN' : isPhkTx ? 'PHK' : 'PENSIUN'
+    updatePayload.position_id = null
+    updatePayload.location_id = null
+    updatePayload.supervisor_id = null
+  }
+
+  // M: Pembaruan Data Pribadi
+  let pu: Record<string, unknown> = {}
+  if (tx.personal_data_updates) {
+    if (typeof tx.personal_data_updates === 'string') {
+      try {
+        pu = JSON.parse(tx.personal_data_updates) as Record<string, unknown>
+      } catch {
+        pu = {}
+      }
+    } else if (typeof tx.personal_data_updates === 'object') {
+      pu = tx.personal_data_updates as Record<string, unknown>
+    }
+  }
+
+  if (types.includes('Pembaruan Data Pribadi') || Object.keys(pu).length > 0) {
+    if (pu.nama_lengkap || pu.name) updatePayload.name = pu.nama_lengkap || pu.name
+    if (pu.email) updatePayload.email = pu.email
+
+    await supabase.from('hr_employee_personal_details').upsert(
+      [
+        {
+          employee_id: tx.employee_id,
+          ktp_number: pu.ktp_number || pu.nik_ktp || null,
+          pob: pu.pob || null,
+          dob: pu.dob || null,
+          gender: pu.gender || null,
+          religion: pu.religion || null,
+          marital_status: pu.marital_status || null,
+          spouse_name: pu.spouse_name || null,
+          number_of_dependents: Number(pu.number_of_dependents) || 0,
+          address_ktp: pu.address_ktp || null,
+          address_domicile: pu.address_domicile || null,
+          phone: pu.phone || null,
+          emergency_contact_name: pu.emergency_contact_name || null,
+          emergency_contact_relation: pu.emergency_contact_relation || null,
+          emergency_contact_phone: pu.emergency_contact_phone || null,
+          personal_details: pu,
+          updated_at: now,
+        },
+      ],
+      { onConflict: 'employee_id' },
+    )
+  }
+
+  await supabase.from('hr_employees').update(updatePayload).eq('id', tx.employee_id)
+  await supabase
+    .from('hr_employee_transactions')
+    .update({ status: 'APPROVED', is_applied: true, updated_at: now })
+    .eq('id', txId)
 }
 
 /**
@@ -283,6 +416,8 @@ export async function submitElectronicAgreement(
     .from('hr_employee_transactions')
     .update({ status: 'APPROVED', updated_at: now })
     .eq('id', item.txId)
+
+  await applyApprovedTransactionToEmployee(item.txId)
 
   return 'Persetujuan elektronik berhasil dikonfirmasi (APPROVED)!'
 }

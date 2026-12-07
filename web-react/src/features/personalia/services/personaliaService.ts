@@ -20,44 +20,119 @@ function asRecord(val: unknown): Record<string, unknown> {
   return {}
 }
 
+const EXIT_STATUSES = ['RESIGN', 'PHK', 'PENSIUN']
+
 export async function fetchEmployeeDirectory(): Promise<EmployeeDirectoryItem[]> {
-  const { data, error } = await supabase
-    .from('hr_employees')
-    .select(
-      `
-      id, nip, name, email, position_id, location_id, supervisor_id,
-      status_kerja, tanggal_masuk, tanggal_selesai_kontrak, deleted_at,
-      hr_job_positions ( nama_jabatan ),
-      hr_organization_units ( nama_unit )
-    `,
-    )
-    .is('deleted_at', null)
-    .order('nip', { ascending: true })
+  const [empRes, exitTxRes] = await Promise.all([
+    supabase
+      .from('hr_employees')
+      .select(
+        `
+        id, nip, name, email, position_id, location_id, supervisor_id,
+        status_kerja, tanggal_masuk, tanggal_selesai_kontrak, deleted_at,
+        hr_job_positions ( nama_jabatan ),
+        hr_organization_units ( nama_unit )
+      `,
+      )
+      .order('nip', { ascending: true }),
+    supabase
+      .from('hr_employee_transactions')
+      .select('employee_id, nip, transaction_types, effective_date')
+      .eq('status', 'APPROVED')
+      .eq('is_applied', true),
+  ])
 
-  if (error || !Array.isArray(data)) return []
+  if (empRes.error || !Array.isArray(empRes.data)) return []
 
-  return data.map((row) => {
+  const exitTxMap = new Map<string, { exitStatus: string; effective_date: string | null }>()
+  for (const tx of exitTxRes.data || []) {
+    const types = Array.isArray(tx.transaction_types)
+      ? tx.transaction_types.map(String)
+      : tx.transaction_types
+        ? [String(tx.transaction_types)]
+        : []
+    const isResign = types.some((t) => t.toLowerCase().includes('resign'))
+    const isPhk = types.some((t) => t.toLowerCase().includes('phk'))
+    const isPensiun = types.some((t) => t.toLowerCase().includes('pensiun'))
+    if (isResign || isPhk || isPensiun) {
+      const exitStatus = isResign ? 'RESIGN' : isPhk ? 'PHK' : 'PENSIUN'
+      const info = { exitStatus, effective_date: (tx.effective_date as string | null) ?? null }
+      if (tx.employee_id) exitTxMap.set(String(tx.employee_id), info)
+      if (tx.nip) exitTxMap.set(String(tx.nip), info)
+    }
+  }
+
+  return empRes.data.map((row) => {
     const pos = unwrapSingle(
       row.hr_job_positions as { nama_jabatan?: string } | { nama_jabatan?: string }[] | null,
     )
     const unit = unwrapSingle(
       row.hr_organization_units as { nama_unit?: string } | { nama_unit?: string }[] | null,
     )
-    const statusKerja = String(row.status_kerja || 'PKWTT')
+
+    const rawStatus = String(row.status_kerja || 'PKWTT')
+    const nipStr = String(row.nip || '-')
+    const isCalon =
+      rawStatus.toUpperCase() === 'CALON' ||
+      (nipStr.startsWith('CAND-') && (!row.status_kerja || rawStatus.toUpperCase() === 'CALON'))
+
+    const exitInfo = exitTxMap.get(String(row.id)) || exitTxMap.get(nipStr)
+    const curUpper = rawStatus.toUpperCase()
+    const hasExitStatus = EXIT_STATUSES.includes(curUpper)
+
+    let finalStatusKerja = rawStatus
+    let finalDeletedAt = (row.deleted_at as string | null) ?? null
+
+    if (!isCalon && exitInfo) {
+      if (!hasExitStatus) finalStatusKerja = exitInfo.exitStatus
+      if (!finalDeletedAt) {
+        finalDeletedAt = exitInfo.effective_date
+          ? `${exitInfo.effective_date}T00:00:00Z`
+          : new Date().toISOString()
+      }
+    } else if (!isCalon && finalDeletedAt && !hasExitStatus) {
+      finalStatusKerja = 'RESIGN'
+    }
+
+    const isExited = !isCalon && (Boolean(finalDeletedAt) || EXIT_STATUSES.includes(finalStatusKerja.toUpperCase()))
+    const isInactive = isExited || finalStatusKerja.toUpperCase() === 'NONAKTIF'
+
+    // Sinkronisasi otomatis ke hr_employees jika karyawan sudah Resign/PHK/Pensiun
+    // namun status/deleted_at/jabatan/unit belum dibersihkan di database
+    if (
+      isExited &&
+      (!hasExitStatus ||
+        !row.deleted_at ||
+        row.position_id !== null ||
+        row.location_id !== null ||
+        row.supervisor_id !== null)
+    ) {
+      void supabase
+        .from('hr_employees')
+        .update({
+          status_kerja: finalStatusKerja,
+          deleted_at: finalDeletedAt || new Date().toISOString(),
+          position_id: null,
+          location_id: null,
+          supervisor_id: null,
+        })
+        .eq('id', row.id)
+    }
+
     return {
       id: String(row.id),
-      nip: String(row.nip || '-'),
+      nip: nipStr,
       name: String(row.name || 'Karyawan'),
       email: String(row.email || '-'),
-      position_id: (row.position_id as string | null) ?? null,
-      jabatan: String(pos?.nama_jabatan || '-'),
-      location_id: (row.location_id as string | null) ?? null,
-      cabang: String(unit?.nama_unit || '-'),
-      supervisor_id: (row.supervisor_id as string | null) ?? null,
-      status_kerja: statusKerja,
+      position_id: isExited ? null : ((row.position_id as string | null) ?? null),
+      jabatan: isExited ? 'N/A' : String(pos?.nama_jabatan || (isCalon ? 'Calon Karyawan' : 'N/A')),
+      location_id: isExited ? null : ((row.location_id as string | null) ?? null),
+      cabang: isExited ? 'N/A' : String(unit?.nama_unit || 'N/A'),
+      supervisor_id: isExited ? null : ((row.supervisor_id as string | null) ?? null),
+      status_kerja: finalStatusKerja,
       tanggal_masuk: (row.tanggal_masuk as string | null) ?? null,
       tanggal_selesai_kontrak: (row.tanggal_selesai_kontrak as string | null) ?? null,
-      is_active: statusKerja.toUpperCase() !== 'NONAKTIF',
+      is_active: !isCalon && !isInactive,
     }
   })
 }

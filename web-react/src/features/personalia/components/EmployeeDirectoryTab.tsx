@@ -264,7 +264,19 @@ export function EmployeeDirectoryTab({ employees, isLoading }: EmployeeDirectory
                     <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
                       {emp.nip}
                     </span>
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase">
+                    <span
+                      className={`text-[9px] font-bold px-1.5 py-0.5 rounded border uppercase ${
+                        ['RESIGN', 'PHK', 'PENSIUN', 'NONAKTIF'].includes(
+                          emp.status_kerja.toUpperCase(),
+                        )
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : ['PKWT', 'MITRA LEPAS', 'PROBATION', 'MAGANG', 'CALON'].includes(
+                                emp.status_kerja.toUpperCase(),
+                              )
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                      }`}
+                    >
                       {emp.status_kerja}
                     </span>
                     <span
