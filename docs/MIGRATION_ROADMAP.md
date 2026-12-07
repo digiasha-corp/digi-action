@@ -44,7 +44,7 @@ Digi-Action/
 
 ## Fase 3 — Migrasi Fitur Admin, Leader & Backoffice
 - [x] `persetujuan.html` → `src/features/persetujuan/` (Pusat Persetujuan Tim & Pengajuan Saya: Izin, Transaksi Karir Berjenjang, & Persetujuan Pribadi Elektronik)
-- [ ] `rekap_absen.html` & `rekap_tim.html` → `src/features/rekap/`
+- [x] `rekap_absen.html` & `rekap_tim.html` → `src/features/rekap/` (Kalender Presensi 6-Kategori + Modal Detail Harian + Summary Presensi Tim & Monitoring PIC Bawahan)
 - [ ] `assignment.html` → `src/features/assignment/`
 - [ ] `fac.html` → `src/features/fac/`
 - [ ] `pipeline.html` → `src/features/pipeline/`

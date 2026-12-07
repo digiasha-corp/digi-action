@@ -12,6 +12,8 @@ import { OrganizationSettingPage } from '@/features/organization/pages/Organizat
 import { PersonaliaPage } from '@/features/personalia/pages/PersonaliaPage'
 import { PersetujuanPage } from '@/features/persetujuan/pages/PersetujuanPage'
 import { ProfilePage } from '@/features/profile/pages/ProfilePage'
+import { RekapAbsenPage } from '@/features/rekap/pages/RekapAbsenPage'
+import { RekapTimPage } from '@/features/rekap/pages/RekapTimPage'
 import { BannerInfoPage } from '@/features/settings/pages/BannerInfoPage'
 import { GpsStockPage } from '@/features/settings/pages/GpsStockPage'
 import { KetentuanPage } from '@/features/sop/pages/KetentuanPage'
@@ -67,8 +69,8 @@ export function AppRouter() {
           <Route path="/laporan_activity" element={<PlaceholderModule title="Laporan Activity" />} />
           <Route path="/izin" element={<IzinPage />} />
           <Route path="/persetujuan" element={<PersetujuanPage />} />
-          <Route path="/rekap_absen" element={<PlaceholderModule title="Rekap Presensi" />} />
-          <Route path="/rekap_tim" element={<PlaceholderModule title="Presensi Tim" />} />
+          <Route path="/rekap_absen" element={<RekapAbsenPage />} />
+          <Route path="/rekap_tim" element={<RekapTimPage />} />
           <Route path="/slip_gaji" element={<PlaceholderModule title="E-Slip Gaji Karyawan" />} />
           <Route path="/personalia" element={<PersonaliaPage />} />
           <Route path="/ketentuan" element={<KetentuanPage />} />
