@@ -61,12 +61,16 @@ export interface EmployeeTransactionItem {
   employee_id: string
   nip: string
   employee_name: string
+  jabatan: string
+  cabang: string
   transaction_types: string[]
   effective_date: string
   status: string
+  is_applied: boolean
   employment_status: string
   created_by_nip: string
   created_at: string
+  rawTx: Record<string, unknown>
 }
 
 export interface MonthlyAttendanceSummary {

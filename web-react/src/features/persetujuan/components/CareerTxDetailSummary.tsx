@@ -181,8 +181,12 @@ export function CareerTxDetailSummary({ item }: CareerTxDetailSummaryProps) {
         </div>
       </div>
 
-      {/* 0. Detail Penerimaan */}
-      {hasPenerimaan && (
+      {/* 0. Detail Penerimaan & Penempatan Karyawan (sama dengan v1: tampil jika ada field penempatan) */}
+      {(hasPenerimaan ||
+        Boolean(tx.position_id) ||
+        Boolean(tx.work_location_id) ||
+        Boolean(tx.unit_id) ||
+        Boolean(tx.join_date)) && (
         <div className="p-3 rounded-2xl border bg-emerald-50/70 border-emerald-200 text-emerald-950 space-y-2">
           <div className="flex items-center gap-1.5 font-bold border-b border-emerald-200/60 pb-1 text-emerald-900">
             <UserCheck className="h-3.5 w-3.5 text-emerald-600" />

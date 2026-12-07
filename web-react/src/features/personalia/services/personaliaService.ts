@@ -282,9 +282,7 @@ export async function fetchEmployeeTransactions(
 ): Promise<EmployeeTransactionItem[]> {
   let query = supabase
     .from('hr_employee_transactions')
-    .select(
-      'id, employee_id, nip, transaction_types, effective_date, status, employment_status, created_by_nip, created_at',
-    )
+    .select('*, hr_transaction_staging_approvals(*)')
     .order('created_at', { ascending: false })
     .limit(150)
 
@@ -305,14 +303,20 @@ export async function fetchEmployeeTransactions(
       employee_id: String(row.employee_id || ''),
       nip: String(row.nip || emp?.nip || '-'),
       employee_name: emp?.name || String(row.nip || 'Karyawan'),
+      jabatan: emp?.jabatan || '-',
+      cabang: emp?.cabang || '-',
       transaction_types: Array.isArray(row.transaction_types)
         ? row.transaction_types.map(String)
-        : [],
+        : row.transaction_types
+          ? [String(row.transaction_types)]
+          : [],
       effective_date: String(row.effective_date || ''),
       status: String(row.status || 'PENDING_APPROVAL'),
+      is_applied: Boolean(row.is_applied),
       employment_status: String(row.employment_status || '-'),
       created_by_nip: String(row.created_by_nip || '-'),
       created_at: String(row.created_at || ''),
+      rawTx: row as Record<string, unknown>,
     }
   })
 }
