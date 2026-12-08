@@ -7,6 +7,8 @@ import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { CoverAreaPage } from '@/features/cover-area/pages/CoverAreaPage'
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage'
 import { MenuPage } from '@/features/dashboard/pages/MenuPage'
+import { PriorityFacPage } from '@/features/fac-visit/pages/PriorityFacPage'
+import { VisitFacPage } from '@/features/fac-visit/pages/VisitFacPage'
 import { IzinPage } from '@/features/izin/pages/IzinPage'
 import { OrganizationSettingPage } from '@/features/organization/pages/OrganizationSettingPage'
 import { PersonaliaPage } from '@/features/personalia/pages/PersonaliaPage'
@@ -57,8 +59,8 @@ export function AppRouter() {
           <Route path="/menu" element={<MenuPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/absensi" element={<AbsensiPage />} />
-          <Route path="/priority" element={<PlaceholderModule title="Priority FAC" />} />
-          <Route path="/visit" element={<PlaceholderModule title="Form Visit FAC" />} />
+          <Route path="/priority" element={<PriorityFacPage />} />
+          <Route path="/visit" element={<VisitFacPage />} />
           <Route path="/priority_md" element={<PlaceholderModule title="Priority Visit MD" />} />
           <Route path="/visit_md" element={<PlaceholderModule title="Form Visit MD" />} />
           <Route path="/pipeline" element={<PlaceholderModule title="Pipeline Onboarding" />} />

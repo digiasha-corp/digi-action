@@ -34,7 +34,7 @@ Digi-Action/
 ## Fase 2 — Migrasi Fitur Karyawan Lapangan (Prioritas Mobile & Safari iPhone)
 - [x] `dashboard.html` → `src/features/dashboard/` (Presensi Banner, Carousel `m_announcement`, 4 Grup Launcher Grid + RBAC & Badge Persetujuan)
 - [x] `absensi.html` → `src/features/absensi/` (Geofence `hr_work_locations`, Kamera + GPS via `src/lib/native/`, Upload Storage + Insert `hr_absensi_log`)
-- [ ] `visit.html` & `visit_md.html` → `src/features/visit/`
+- [x] `visit.html` → `src/features/fac-visit/` (Form Visit FAC: Identitas, Concern Prioritas, Validasi Onboarding New Mitra, Kondisi Showroom, Checklist Unit Aktif, Geotagging & Kamera via Native Adapter, Multi-Media Stock, Submit Atomik + Rekap WA) | `visit_md.html` pending
 - [ ] `gps.html` → `src/features/gps/`
 - [x] `izin.html` → `src/features/izin/` (WFA, Terlambat, Cuti, Sakit + Live PIC Approval + Selfie Auto-Submit)
 - [ ] `history.html` → `src/features/history/`
@@ -48,7 +48,7 @@ Digi-Action/
 - [ ] `assignment.html` → `src/features/assignment/`
 - [ ] `fac.html` → `src/features/fac/`
 - [ ] `pipeline.html` → `src/features/pipeline/`
-- [ ] `priority.html` & `priority_md.html` → `src/features/priority/`
+- [x] `priority.html` → `src/features/fac-visit/` (Priority FAC: Cover Area Filter, Search Mitra/Nopol, 4 Level Urgensi, Modal Kriteria/Mitra/Fasilitas, Tombol Visit/Re-visit) | `priority_md.html` pending
 - [x] `cover_area_management.html` → `src/features/cover-area/` (Setup Wilayah & Mitra + Penugasan PIC FAC & Marketing)
 - [x] `personalia.html` → `src/features/personalia/` (4 Tab: Data Karyawan + Dossier Edit, Bagan Organisasi, Riwayat Transaksi, Rekap Absensi)
 - [x] `organization_setting.html` → `src/features/organization/` (6 Tab: Unit Organisasi, Master Jabatan + RBAC Single Source of Truth, Level/Grade, Bagan Visual, Work Location, Integrasi SSO)
