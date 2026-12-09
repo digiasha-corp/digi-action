@@ -1,13 +1,22 @@
 import {
+  Briefcase,
   Camera,
   CheckCircle2,
   Crosshair,
+  FileText,
   Home,
+  Landmark,
+  MoreHorizontal,
   RotateCw,
   Store,
   UserCheck,
+  Users,
 } from 'lucide-react'
 import { useState } from 'react'
+import {
+  PresetFloatingCombobox,
+  type PresetOptionItem,
+} from '@/features/fac-visit/components/VisitFloatingDropdowns'
 import type { OnboardingValidationState } from '@/features/fac-visit/types'
 import { capturePhoto, getCurrentPosition } from '@/lib/native'
 
@@ -16,12 +25,43 @@ interface OnboardingValidationSectionProps {
   onChange: (next: OnboardingValidationState) => void
 }
 
-const OWNERSHIP_OPTIONS = [
-  'Milik Sendiri',
-  'Milik Keluarga / Orang Tua',
-  'Sewa / Kontrak',
-  'Kredit / KPR',
-  'Lainnya',
+const OWNERSHIP_PRESETS: PresetOptionItem[] = [
+  {
+    value: 'Milik Sendiri',
+    label: 'Milik Sendiri',
+    desc: 'Milik pribadi / atas nama sendiri atau pasangan',
+    icon: <Home className="h-4 w-4" />,
+  },
+  {
+    value: 'Milik Keluarga / Orang Tua',
+    label: 'Milik Keluarga / Orang Tua',
+    desc: 'Milik orang tua / keluarga dekat',
+    icon: <Users className="h-4 w-4" />,
+  },
+  {
+    value: 'Sewa / Kontrak',
+    label: 'Sewa / Kontrak',
+    desc: 'Berstatus sewa tahunan / kontrak aktif',
+    icon: <FileText className="h-4 w-4" />,
+  },
+  {
+    value: 'KPR / Kredit',
+    label: 'KPR / Kredit',
+    desc: 'Dalam masa angsuran KPR / kredit',
+    icon: <Landmark className="h-4 w-4" />,
+  },
+  {
+    value: 'Rumah Dinas',
+    label: 'Rumah Dinas',
+    desc: 'Fasilitas tempat tinggal dinas / instansi',
+    icon: <Briefcase className="h-4 w-4" />,
+  },
+  {
+    value: 'Lainnya',
+    label: 'Lainnya',
+    desc: 'Status kepemilikan lainnya',
+    icon: <MoreHorizontal className="h-4 w-4" />,
+  },
 ]
 
 export function OnboardingValidationSection({
@@ -156,18 +196,14 @@ export function OnboardingValidationSection({
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               Status Kepemilikan Domisili <span className="text-red-500">*</span>
             </label>
-            <select
+            <PresetFloatingCombobox
+              options={OWNERSHIP_PRESETS}
               value={value.domisiliStatus}
-              onChange={(e) => onChange({ ...value, domisiliStatus: e.target.value })}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-semibold text-slate-800"
-            >
-              <option value="">-- Pilih Status Kepemilikan --</option>
-              {OWNERSHIP_OPTIONS.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => onChange({ ...value, domisiliStatus: v })}
+              placeholder="Pilih atau ketik status kepemilikan domisili..."
+              leftIcon={<Home className="h-3.5 w-3.5" />}
+              accentFocusClass="focus:border-teal-700 focus:ring-teal-700"
+            />
           </div>
 
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
@@ -269,18 +305,14 @@ export function OnboardingValidationSection({
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               Status Kepemilikan Showroom <span className="text-red-500">*</span>
             </label>
-            <select
+            <PresetFloatingCombobox
+              options={OWNERSHIP_PRESETS}
               value={value.showroomStatus}
-              onChange={(e) => onChange({ ...value, showroomStatus: e.target.value })}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs font-semibold text-slate-800"
-            >
-              <option value="">-- Pilih Status Kepemilikan --</option>
-              {OWNERSHIP_OPTIONS.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => onChange({ ...value, showroomStatus: v })}
+              placeholder="Pilih atau ketik status kepemilikan showroom..."
+              leftIcon={<Store className="h-3.5 w-3.5" />}
+              accentFocusClass="focus:border-teal-700 focus:ring-teal-700"
+            />
           </div>
 
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
