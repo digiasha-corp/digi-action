@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Edit3,
+  Eye,
   Layers,
   Loader2,
   Lock,
@@ -13,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { SegmentPreviewModal } from '@/features/dynamic-visit/components/SegmentPreviewModal'
 import {
   deleteCustomVisitSegment,
   upsertVisitSegment,
@@ -54,6 +56,7 @@ function createEmptyField(index: number): CustomFieldDef {
 export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabProps) {
   const queryClient = useQueryClient()
   const [editingSeg, setEditingSeg] = useState<VisitSegment | null>(null)
+  const [previewSeg, setPreviewSeg] = useState<VisitSegment | null>(null)
   const [isNew, setIsNew] = useState(false)
 
   const [code, setCode] = useState('')
@@ -185,23 +188,33 @@ export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabPro
         </span>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {coreSegments.map((seg) => (
-            <div
+            <button
               key={seg.segment_code}
-              className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex items-start justify-between gap-3"
+              type="button"
+              onClick={() => setPreviewSeg(seg)}
+              className="text-left bg-white p-3.5 rounded-2xl border border-slate-200 hover:border-teal-400 hover:shadow-sm transition shadow-2xs flex items-start justify-between gap-3 cursor-pointer group"
             >
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-slate-900 text-white uppercase">
                     CORE
                   </span>
                   <span className="font-mono text-[10px] text-slate-400">{seg.segment_code}</span>
                 </div>
-                <h5 className="font-bold text-xs text-slate-900 mt-1">{seg.title}</h5>
+                <h5 className="font-bold text-xs text-slate-900 group-hover:text-teal-700 transition mt-1">
+                  {seg.title}
+                </h5>
                 <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
                   {seg.description}
                 </p>
               </div>
-            </div>
+              <span
+                className="p-2 rounded-xl bg-slate-100 group-hover:bg-teal-50 text-slate-500 group-hover:text-teal-700 shrink-0 transition"
+                title="Preview Model Form"
+              >
+                <Eye className="h-3.5 w-3.5" />
+              </span>
+            </button>
           ))}
         </div>
       </div>
@@ -226,7 +239,8 @@ export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabPro
             {customSegments.map((seg) => (
               <div
                 key={seg.segment_code}
-                className="bg-white p-3.5 rounded-2xl border border-indigo-200 shadow-2xs flex items-start justify-between gap-3"
+                onClick={() => setPreviewSeg(seg)}
+                className="bg-white p-3.5 rounded-2xl border border-indigo-200 hover:border-indigo-400 hover:shadow-sm transition shadow-2xs flex items-start justify-between gap-3 cursor-pointer group"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -235,10 +249,23 @@ export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabPro
                     </span>
                     <span className="font-mono text-[10px] text-slate-400">{seg.segment_code}</span>
                   </div>
-                  <h5 className="font-bold text-xs text-slate-900 mt-1">{seg.title}</h5>
+                  <h5 className="font-bold text-xs text-slate-900 group-hover:text-indigo-700 transition mt-1">
+                    {seg.title}
+                  </h5>
                   <p className="text-[11px] text-slate-500 mt-0.5">{seg.description || '-'}</p>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div
+                  className="flex items-center gap-1 shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setPreviewSeg(seg)}
+                    className="p-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 cursor-pointer"
+                    title="Preview Model Form"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => openEditModal(seg)}
@@ -515,6 +542,9 @@ export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabPro
           </div>
         </div>
       )}
+
+      {/* Modal Preview Model Form Segmen */}
+      <SegmentPreviewModal segment={previewSeg} onClose={() => setPreviewSeg(null)} />
     </div>
   )
 }

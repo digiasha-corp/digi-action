@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
   ArrowUp,
+  Eye,
   Filter,
   Loader2,
   Plus,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { SearchableSelect, type SearchableOption } from '@/components/ui/SearchableSelect'
+import { SegmentPreviewModal } from '@/features/dynamic-visit/components/SegmentPreviewModal'
 import {
   fetchPositionSegmentConfigs,
   savePositionSegmentConfigs,
@@ -45,6 +47,7 @@ export function PositionSegmentMatrixTab({
   const queryClient = useQueryClient()
   const [selectedPositionId, setSelectedPositionId] = useState('')
   const [configs, setConfigs] = useState<PositionSegmentConfig[]>([])
+  const [previewSeg, setPreviewSeg] = useState<VisitSegment | null>(null)
 
   const { data: positions = [] } = useQuery({
     queryKey: ['org-positions'],
@@ -255,7 +258,7 @@ export function PositionSegmentMatrixTab({
                       onChange={() => toggleSegment(seg.segment_code)}
                       className="mt-0.5 w-4 h-4 accent-indigo-600 rounded shrink-0"
                     />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-bold text-slate-900">{seg.title}</span>
                         <span
@@ -270,6 +273,18 @@ export function PositionSegmentMatrixTab({
                       </div>
                       <p className="text-[10px] text-slate-500 mt-0.5">{seg.description}</p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        setPreviewSeg(seg)
+                      }}
+                      className="p-1.5 rounded-lg bg-white hover:bg-teal-50 text-slate-400 hover:text-teal-700 border border-slate-200 shrink-0 cursor-pointer"
+                      title="Preview Model Form"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                    </button>
                   </label>
                 )
               })}
@@ -473,6 +488,8 @@ export function PositionSegmentMatrixTab({
           </div>
         </div>
       )}
+
+      <SegmentPreviewModal segment={previewSeg} onClose={() => setPreviewSeg(null)} />
     </div>
   )
 }
