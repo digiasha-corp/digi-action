@@ -8,6 +8,7 @@ import {
   Plus,
   RotateCw,
   Star,
+  X,
 } from 'lucide-react'
 import { useState } from 'react'
 import type {
@@ -69,9 +70,27 @@ export function CustomSegmentRenderer({
   onChange,
 }: CustomSegmentRendererProps) {
   const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({})
 
   function setVal(key: string, val: unknown) {
     onChange({ ...values, [key]: val })
+  }
+
+  function commitTagDraft(fieldKey: string, currentTags: string[], rawOverride?: string) {
+    const raw = (rawOverride ?? tagDrafts[fieldKey] ?? '').trim()
+    if (!raw) return
+    const parts = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    if (parts.length > 0) {
+      const next = [...currentTags]
+      parts.forEach((p) => {
+        if (!next.includes(p)) next.push(p)
+      })
+      setVal(fieldKey, next)
+    }
+    setTagDrafts((prev) => ({ ...prev, [fieldKey]: '' }))
   }
 
   async function handleTakePhoto(key: string) {
@@ -399,6 +418,79 @@ export function CustomSegmentRenderer({
                 {field.helperText && (
                   <p className="text-[10px] text-slate-400 mt-1">{field.helperText}</p>
                 )}
+              </div>
+            )
+          }
+
+          if (field.type === 'tags') {
+            const tags = Array.isArray(val) ? (val as string[]) : []
+            const draft = tagDrafts[field.key] ?? ''
+            return (
+              <div key={field.key} className={spanCls}>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-600">
+                    {field.label} {field.required && <span className="text-red-500">*</span>}
+                  </label>
+                  <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
+                    {tags.length} Item
+                  </span>
+                </div>
+                <div className="w-full min-h-[44px] bg-slate-50 focus-within:bg-white border border-slate-300 focus-within:border-indigo-600 focus-within:ring-1 focus-within:ring-indigo-600 rounded-xl p-2 flex flex-wrap items-center gap-1.5 transition">
+                  {tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-900 border border-indigo-200 text-[11px] font-bold"
+                    >
+                      <span>{tag}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVal(
+                            field.key,
+                            tags.filter((t) => t !== tag),
+                          )
+                        }
+                        className="hover:text-rose-600 cursor-pointer"
+                        title="Hapus item"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                  <div className="flex items-center flex-1 min-w-[140px] gap-1">
+                    <input
+                      type="text"
+                      value={draft}
+                      onChange={(e) =>
+                        setTagDrafts((prev) => ({ ...prev, [field.key]: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ',') {
+                          e.preventDefault()
+                          commitTagDraft(field.key, tags)
+                        } else if (e.key === 'Backspace' && !draft && tags.length > 0) {
+                          setVal(field.key, tags.slice(0, -1))
+                        }
+                      }}
+                      onBlur={() => commitTagDraft(field.key, tags)}
+                      placeholder={field.placeholder || `Ketik ${field.label} lalu Enter...`}
+                      autoComplete="off"
+                      className="flex-1 bg-transparent text-xs font-semibold text-slate-800 placeholder-slate-400 outline-none py-1 px-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => commitTagDraft(field.key, tags)}
+                      title="Tambah Item"
+                      className="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-bold shrink-0 transition cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  {field.helperText ||
+                    'Tekan Enter, tanda koma (,), atau tombol + untuk memisahkan tiap item.'}
+                </p>
               </div>
             )
           }

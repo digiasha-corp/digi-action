@@ -41,6 +41,7 @@ const FIELD_TYPES: { value: CustomFieldType; label: string }[] = [
   { value: 'date', label: 'Tanggal' },
   { value: 'select', label: 'Pilih 1 (Dropdown / Kartu / Tab)' },
   { value: 'multiselect', label: 'Multi-Pilih (Tag)' },
+  { value: 'tags', label: 'Daftar Poin / Multi-Chip (Ketik + Enter)' },
   { value: 'checkbox', label: 'Ya/Tidak (Checkbox / Switch)' },
   { value: 'photo', label: 'Foto Kamera' },
   { value: 'geotag', label: 'Tag Lokasi GPS' },

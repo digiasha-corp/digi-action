@@ -7,6 +7,7 @@ export type CustomFieldType =
   | 'date'
   | 'select'
   | 'multiselect'
+  | 'tags'
   | 'checkbox'
   | 'photo'
   | 'geotag'
