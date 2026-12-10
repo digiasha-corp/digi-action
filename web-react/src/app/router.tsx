@@ -2,6 +2,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/app/layouts/AppShell'
 import { Card, CardTitle } from '@/components/ui/Card'
 import { AbsensiPage } from '@/features/absensi/pages/AbsensiPage'
+import { HistoryPage } from '@/features/activity/pages/HistoryPage'
+import { LaporanActivityPage } from '@/features/activity/pages/LaporanActivityPage'
 import { useAuth } from '@/features/auth/hooks/AuthContext'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { CoverAreaPage } from '@/features/cover-area/pages/CoverAreaPage'
@@ -30,9 +32,12 @@ import { SopManagementPage } from '@/features/sop/pages/SopManagementPage'
 function PlaceholderModule({ title }: { title: string }) {
   return (
     <Card className="rounded-3xl">
+      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-extrabold uppercase mb-2">
+        Under Construction
+      </div>
       <CardTitle>{title}</CardTitle>
       <p className="text-xs sm:text-sm text-slate-500 mt-1">
-        Modul ini sedang dalam antrean migrasi Fase 2–3 sesuai Roadmap Digi-Action v2.
+        Modul ini sedang dalam tahap pengembangan (Under Construction) dan akan segera tersedia.
       </p>
     </Card>
   )
@@ -75,8 +80,8 @@ export function AppRouter() {
           <Route path="/gps" element={<GpsMaintainPage />} />
           <Route path="/fac" element={<FacReportGpsPage />} />
           <Route path="/assignment" element={<PlaceholderModule title="Assign Concern Visit" />} />
-          <Route path="/history" element={<PlaceholderModule title="Riwayat Aktivitas PIC" />} />
-          <Route path="/laporan_activity" element={<PlaceholderModule title="Laporan Activity" />} />
+          <Route path="/history" element={<HistoryPage />} />
+          <Route path="/laporan_activity" element={<LaporanActivityPage />} />
           <Route path="/izin" element={<IzinPage />} />
           <Route path="/persetujuan" element={<PersetujuanPage />} />
           <Route path="/rekap_absen" element={<RekapAbsenPage />} />

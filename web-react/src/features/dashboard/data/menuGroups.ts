@@ -207,6 +207,7 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
         gradientClass: 'from-emerald-600 to-teal-800',
         hoverBgClass: 'hover:bg-emerald-50/60',
         hoverTextClass: 'group-hover:text-emerald-700',
+        underConstruction: true,
       },
       {
         key: 'personalia',
@@ -236,6 +237,7 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
         gradientClass: 'from-emerald-500 to-green-700',
         hoverBgClass: 'hover:bg-emerald-50/60',
         hoverTextClass: 'group-hover:text-emerald-700',
+        underConstruction: true,
       },
       {
         key: 'internal_memo',
@@ -246,6 +248,7 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
         gradientClass: 'from-blue-500 to-indigo-700',
         hoverBgClass: 'hover:bg-blue-50/60',
         hoverTextClass: 'group-hover:text-blue-700',
+        underConstruction: true,
       },
       {
         key: 'employee_loan',
@@ -256,6 +259,7 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
         gradientClass: 'from-amber-500 to-orange-600',
         hoverBgClass: 'hover:bg-amber-50/60',
         hoverTextClass: 'group-hover:text-amber-700',
+        underConstruction: true,
       },
       {
         key: 'helpdesk_support',
@@ -266,6 +270,7 @@ export const DASHBOARD_MENU_GROUPS: DashboardMenuGroup[] = [
         gradientClass: 'from-purple-500 to-pink-600',
         hoverBgClass: 'hover:bg-purple-50/60',
         hoverTextClass: 'group-hover:text-purple-700',
+        underConstruction: true,
       },
       {
         key: 'ketentuan',

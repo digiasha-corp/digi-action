@@ -1,4 +1,4 @@
-import { Check, CloudCheck, LayoutGrid, Loader2, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import { Check, CloudCheck, Construction, LayoutGrid, Loader2, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DASHBOARD_MENU_GROUPS } from '@/features/dashboard/data/menuGroups'
@@ -84,12 +84,23 @@ export function MainMenuSection({
                   className={`group flex flex-col items-center p-2 rounded-2xl ${item.hoverBgClass} transition active:scale-95 cursor-pointer relative`}
                 >
                   <div
-                    className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${item.gradientClass} text-white flex items-center justify-center shadow-sm group-hover:shadow transition relative`}
+                    className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${item.gradientClass} text-white flex items-center justify-center shadow-sm group-hover:shadow transition relative ${
+                      item.underConstruction ? 'opacity-80' : ''
+                    }`}
                   >
                     <Icon className="h-5 w-5" />
                     {showBadge && (
                       <span className="absolute -top-1.5 -right-1.5 text-[9px] bg-rose-500 text-white font-bold px-1.5 py-0.5 rounded-full shadow border-2 border-white">
                         {pendingApprovalCount}
+                      </span>
+                    )}
+                    {item.underConstruction && (
+                      <span
+                        title="Under Construction"
+                        className="absolute -top-2 -right-2 text-[8px] bg-amber-400 text-slate-950 font-black px-1.5 py-0.5 rounded-full shadow border-2 border-white inline-flex items-center gap-0.5 uppercase tracking-tight"
+                      >
+                        <Construction className="h-2.5 w-2.5" />
+                        <span>Dev</span>
                       </span>
                     )}
                   </div>

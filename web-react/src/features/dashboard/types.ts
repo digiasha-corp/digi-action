@@ -20,6 +20,7 @@ export interface DashboardMenuItem {
   gradientClass: string
   hoverBgClass: string
   hoverTextClass: string
+  underConstruction?: boolean
 }
 
 export interface DashboardMenuGroup {
