@@ -11,6 +11,8 @@ import { DynamicVisitPage } from '@/features/dynamic-visit/pages/DynamicVisitPag
 import { VisitFormBuilderPage } from '@/features/dynamic-visit/pages/VisitFormBuilderPage'
 import { PriorityFacPage } from '@/features/fac-visit/pages/PriorityFacPage'
 import { VisitFacPage } from '@/features/fac-visit/pages/VisitFacPage'
+import { FacReportGpsPage } from '@/features/gps/pages/FacReportGpsPage'
+import { GpsMaintainPage } from '@/features/gps/pages/GpsMaintainPage'
 import { IzinPage } from '@/features/izin/pages/IzinPage'
 import { OrganizationSettingPage } from '@/features/organization/pages/OrganizationSettingPage'
 import { PersonaliaPage } from '@/features/personalia/pages/PersonaliaPage'
@@ -68,8 +70,8 @@ export function AppRouter() {
           <Route path="/priority_md" element={<PlaceholderModule title="Priority Visit MD" />} />
           <Route path="/visit_md" element={<PlaceholderModule title="Form Visit MD" />} />
           <Route path="/pipeline" element={<PlaceholderModule title="Pipeline Onboarding" />} />
-          <Route path="/gps" element={<PlaceholderModule title="GPS Maintenance" />} />
-          <Route path="/fac" element={<PlaceholderModule title="Report GPS" />} />
+          <Route path="/gps" element={<GpsMaintainPage />} />
+          <Route path="/fac" element={<FacReportGpsPage />} />
           <Route path="/assignment" element={<PlaceholderModule title="Assign Concern Visit" />} />
           <Route path="/history" element={<PlaceholderModule title="Riwayat Aktivitas PIC" />} />
           <Route path="/laporan_activity" element={<PlaceholderModule title="Laporan Activity" />} />
