@@ -7,6 +7,8 @@ const ALL_MODULES = [
   'assignment',
   'visit',
   'visit_md',
+  'visit_dynamic',
+  'visit_form_builder',
   'onboarding',
   'pipeline',
   'gps',

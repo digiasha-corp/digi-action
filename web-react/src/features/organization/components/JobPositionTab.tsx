@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Layers, Loader2, Pencil, Plus, Shield, Trash2, X } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
+import { useAuth } from '@/features/auth/hooks/AuthContext'
 import { DASHBOARD_MENU_GROUPS } from '@/features/dashboard/data/menuGroups'
 import {
   deleteJobPosition,
@@ -21,6 +22,7 @@ import type { JobPosition } from '@/features/organization/types'
  */
 export function JobPositionTab() {
   const queryClient = useQueryClient()
+  const { refreshPermissions } = useAuth()
 
   const { data: positions = [], isLoading } = useQuery({
     queryKey: ['org-positions'],
@@ -86,6 +88,7 @@ export function JobPositionTab() {
     onSuccess: async () => {
       setRbacPos(null)
       await queryClient.invalidateQueries({ queryKey: ['org-position-permissions'] })
+      await refreshPermissions()
     },
     onError: (err) => alert(err instanceof Error ? err.message : 'Gagal menyimpan hak akses'),
   })
@@ -96,6 +99,7 @@ export function JobPositionTab() {
     onSuccess: async () => {
       setModuleModalOpen(false)
       await queryClient.invalidateQueries({ queryKey: ['org-position-permissions'] })
+      await refreshPermissions()
     },
     onError: (err) => alert(err instanceof Error ? err.message : 'Gagal menyimpan akses modul'),
   })

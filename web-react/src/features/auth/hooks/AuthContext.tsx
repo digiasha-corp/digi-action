@@ -26,6 +26,7 @@ interface AuthContextValue {
   login: (identifier: string, password: string) => Promise<LoginResult>
   logout: () => Promise<void>
   markPasswordChanged: () => void
+  refreshPermissions: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -78,6 +79,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const refreshPermissions = useCallback(async () => {
+    if (!user?.role_id) return
+    const freshPerms = await fetchJobPositionPermissions(user.role_id)
+    if (!freshPerms) return
+    setUser((prev) => {
+      if (!prev) return prev
+      const updated: AuthUser = { ...prev, permissions: freshPerms }
+      saveStoredAuthUser(updated)
+      return updated
+    })
+  }, [user?.role_id])
+
   const permissions = useMemo(() => getPermissionsForUser(user), [user])
 
   const value = useMemo<AuthContextValue>(
@@ -88,8 +101,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       markPasswordChanged,
+      refreshPermissions,
     }),
-    [user, permissions, login, logout, markPasswordChanged],
+    [user, permissions, login, logout, markPasswordChanged, refreshPermissions],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
