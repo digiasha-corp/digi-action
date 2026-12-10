@@ -12,8 +12,10 @@ function getToken() {
   return process.env.MCEASY_API_TOKEN || DEFAULT_MCEASY_TOKEN;
 }
 
-function formatDateUTC(date) {
-  return date.toISOString().slice(0, 10);
+function formatDateWibIso(date) {
+  // Format ISO dengan milidetik dalam zona UTC+07 sesuai spesifikasi resmi McEasy /v1/notifications
+  const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  return wib.toISOString().slice(0, 19) + ".000Z";
 }
 
 async function fetchMcEasyJson(path) {
@@ -43,9 +45,8 @@ async function fetchMcEasyJson(path) {
 async function checkVehicleAlerts(licensePlate, lastReceiveIso) {
   const now = new Date();
   const sixDaysAgo = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
-  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-  const startDate = formatDateUTC(sixDaysAgo);
-  const endDate = formatDateUTC(tomorrow);
+  const startDate = formatDateWibIso(sixDaysAgo);
+  const endDate = formatDateWibIso(new Date(now.getTime() + 60 * 60 * 1000));
 
   let latestStatusAlert = null;
   let latestRemovalAlert = null;
@@ -56,15 +57,26 @@ async function checkVehicleAlerts(licensePlate, lastReceiveIso) {
 
   if (licensePlate) {
     try {
-      const q = `/notifications?licensePlate=${encodeURIComponent(licensePlate)}&startDate=${startDate}&endDate=${endDate}&limit=50`;
-      const notifRes = await fetchMcEasyJson(q);
+      const baseQuery = `/notifications?licensePlate=${encodeURIComponent(licensePlate)}&startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}&alertCode=1,2,37,118&limit=50`;
+      let notifRes = await fetchMcEasyJson(baseQuery);
+
+      // Karena McEasy mengurutkan ascending (terlama dulu), jika lebih dari 1 halaman ambil halaman terakhir
+      const totalPage = Number(notifRes.json?.metadata?.total_page || 1);
+      if (notifRes.ok && totalPage > 1) {
+        const lastPageRes = await fetchMcEasyJson(`${baseQuery}&page=${totalPage}`);
+        if (lastPageRes.ok && Array.isArray(lastPageRes.json?.data?.paginated_result)) {
+          notifRes = lastPageRes;
+        }
+      }
+
       if (notifRes.ok && notifRes.json?.data?.paginated_result) {
         const items = notifRes.json.data.paginated_result;
         // Urutkan terbaru ke terlama berdasarkan date
         items.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
 
         latestStatusAlert = items.find((a) => Number(a.alertCode) === 118) || null;
-        latestRemovalAlert = items.find((a) => Number(a.alertCode) === 1) || null;
+        // alertCode 1 = Device disarmed (GPS kabel), alertCode 37 = Portable Device Disarm (GPS portable)
+        latestRemovalAlert = items.find((a) => Number(a.alertCode) === 1 || Number(a.alertCode) === 37) || null;
         latestLowPowerAlert = items.find((a) => Number(a.alertCode) === 2) || null;
       }
     } catch (err) {

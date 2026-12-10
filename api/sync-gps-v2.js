@@ -65,9 +65,17 @@ async function supabaseRequest(path, options = {}) {
   return { ok: res.ok, status: res.status, data };
 }
 
+function formatMcEasyWibIso(date) {
+  // Format ISO dengan milidetik dalam zona UTC+07 sesuai spesifikasi resmi McEasy /v1/notifications
+  const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  return wib.toISOString().slice(0, 19) + ".000Z";
+}
+
 /**
- * Ambil hanya data mentah event terbaru alertCode 118 (Offline/Online) & alertCode 1 (Pelepasan)
+ * Ambil hanya data mentah event terbaru alertCode 118 (Offline/Online) & alertCode 1 / 37 (Pelepasan GPS & Portable)
  * dari McEasy /notifications tanpa menghitung logika bisnis di sini.
+ * Menggunakan filter alertCode=1,37,118 agar tidak terpotong oleh notif lain (Overspeed/Geofence/GSM weak)
+ * karena McEasy mengembalikan hasil dalam urutan ascending (terlama dulu).
  */
 async function fetchRawVehicleAlerts(licensePlate, shouldFetch) {
   if (!shouldFetch || !licensePlate) {
@@ -81,19 +89,30 @@ async function fetchRawVehicleAlerts(licensePlate, shouldFetch) {
 
   const now = new Date();
   const sixDaysAgo = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
-  const startDate = sixDaysAgo.toISOString().slice(0, 10);
-  // Tambah +1 hari agar batas endDate eksklusif di McEasy mencakup hari ini penuh
-  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const startDate = formatMcEasyWibIso(sixDaysAgo);
+  // Tambah +1 jam buffer agar batas endDate selalu mencakup waktu saat ini
+  const endDate = formatMcEasyWibIso(new Date(now.getTime() + 60 * 60 * 1000));
 
   try {
-    const q = `/notifications?licensePlate=${encodeURIComponent(licensePlate)}&startDate=${startDate}&endDate=${tomorrow}&limit=40`;
-    const notifRes = await fetchMcEasy(q);
+    const baseQuery = `/notifications?licensePlate=${encodeURIComponent(licensePlate)}&startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}&alertCode=1,37,118&limit=50`;
+    let notifRes = await fetchMcEasy(baseQuery);
+
+    // Karena McEasy mengurutkan ascending (terlama dulu), jika lebih dari 1 halaman ambil halaman terakhir
+    const totalPage = Number(notifRes.json?.metadata?.total_page || 1);
+    if (notifRes.ok && totalPage > 1) {
+      const lastPageRes = await fetchMcEasy(`${baseQuery}&page=${totalPage}`);
+      if (lastPageRes.ok && Array.isArray(lastPageRes.json?.data?.paginated_result)) {
+        notifRes = lastPageRes;
+      }
+    }
+
     if (notifRes.ok && Array.isArray(notifRes.json?.data?.paginated_result)) {
       const items = notifRes.json.data.paginated_result;
       items.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
 
       const latest118 = items.find((a) => Number(a.alertCode) === 118) || null;
-      const latestRemoval = items.find((a) => Number(a.alertCode) === 1) || null;
+      // alertCode 1 = Device disarmed (GPS kabel), alertCode 37 = Portable Device Disarm (GPS portable)
+      const latestRemoval = items.find((a) => Number(a.alertCode) === 1 || Number(a.alertCode) === 37) || null;
 
       return {
         alert_118_type: latest118 ? latest118.alertType || null : null,
