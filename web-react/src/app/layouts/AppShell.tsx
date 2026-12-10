@@ -11,6 +11,8 @@ const ROUTE_TITLES: Record<string, string> = {
   '/profile': 'Akun & Kepegawaian',
   '/visit': 'Form Visit FAC',
   '/visit_md': 'Form Visit MD',
+  '/visit_dynamic': 'Form Kunjungan Dinamis',
+  '/visit_form_builder': 'Builder Form Visit Dinamis',
   '/pipeline': 'Pipeline Onboarding',
   '/gps': 'GPS Maintenance',
   '/priority': 'Priority FAC',
