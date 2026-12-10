@@ -148,24 +148,23 @@ export async function fetchGpsSupportMaster(): Promise<{
   orgUnits: OrgUnitMeta[]
 }> {
   const [gpsRes, wlRes, unitRes] = await Promise.all([
-    supabase
-      .from('gps_devices')
-      .select('imei, status_device, posisi_stock, tipe')
-      .order('imei', { ascending: true }),
+    supabase.from('gps_devices').select('*').order('imei', { ascending: true }),
     supabase.from('hr_work_locations').select('id_work_location, nama_lokasi'),
-    supabase.from('hr_organization_units').select('id_unit, nama_unit, work_location_id, parent_unit_id'),
+    supabase
+      .from('hr_organization_units')
+      .select('id_unit, nama_unit, work_location_id, parent_unit_id'),
   ])
 
   const idleGps: IdleGpsDevice[] = (gpsRes.data || [])
     .filter((g) => {
-      const st = String(g.status_device || '').toUpperCase()
+      const st = String(g.status_device || '').trim().toUpperCase()
       return st === 'TERSEDIA' || st === 'IDLE' || st === 'READY' || st === ''
     })
     .map((g) => ({
       imei: String(g.imei || ''),
       status_device: String(g.status_device || 'TERSEDIA'),
-      posisi_stock: String(g.posisi_stock || ''),
-      tipe: String(g.tipe || ''),
+      posisi_stock: String(g.posisi_stock || 'Head Office'),
+      tipe: String(g.posisi_stock || 'Stok Cabang'),
     }))
     .filter((g) => g.imei !== '')
 
