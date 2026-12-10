@@ -329,6 +329,7 @@ export function DynamicVisitPage() {
       } else if (item.segment.segment_type === 'CUSTOM') {
         const vals = customAnswers[code] ?? {}
         for (const f of item.segment.fields_schema) {
+          if (f.type === 'section_header' || f.type === 'info_box') continue
           if (f.required) {
             const v = vals[f.key]
             const empty =

@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { CustomSegmentRenderer } from '@/features/dynamic-visit/components/CustomSegmentRenderer'
 import { SegmentPreviewModal } from '@/features/dynamic-visit/components/SegmentPreviewModal'
 import {
   deleteCustomVisitSegment,
@@ -22,6 +23,9 @@ import {
 import type {
   CustomFieldDef,
   CustomFieldType,
+  FieldAccentColor,
+  FieldColSpan,
+  FieldDisplayStyle,
   VisitSegment,
 } from '@/features/dynamic-visit/types'
 
@@ -33,14 +37,57 @@ interface SegmentBuilderTabProps {
 const FIELD_TYPES: { value: CustomFieldType; label: string }[] = [
   { value: 'text', label: 'Teks Singkat' },
   { value: 'textarea', label: 'Teks Panjang (Paragraf)' },
-  { value: 'number', label: 'Angka' },
+  { value: 'number', label: 'Angka / Stepper / Rating' },
   { value: 'date', label: 'Tanggal' },
-  { value: 'select', label: 'Dropdown (Pilih 1)' },
+  { value: 'select', label: 'Pilih 1 (Dropdown / Kartu / Tab)' },
   { value: 'multiselect', label: 'Multi-Pilih (Tag)' },
-  { value: 'checkbox', label: 'Checkbox (Ya/Tidak)' },
+  { value: 'checkbox', label: 'Ya/Tidak (Checkbox / Switch)' },
   { value: 'photo', label: 'Foto Kamera' },
   { value: 'geotag', label: 'Tag Lokasi GPS' },
+  { value: 'section_header', label: '— Sub-Judul / Pemisah Blok —' },
+  { value: 'info_box', label: '— Kotak Info / Panduan —' },
 ]
+
+const COL_SPAN_OPTIONS: { value: FieldColSpan; label: string }[] = [
+  { value: 'full', label: 'Penuh (1/1)' },
+  { value: 'half', label: 'Setengah (1/2)' },
+  { value: 'third', label: 'Sepertiga (1/3)' },
+]
+
+const ACCENT_OPTIONS: { value: FieldAccentColor; label: string }[] = [
+  { value: 'indigo', label: 'Indigo' },
+  { value: 'teal', label: 'Teal' },
+  { value: 'emerald', label: 'Hijau' },
+  { value: 'amber', label: 'Kuning / Amber' },
+  { value: 'rose', label: 'Merah / Rose' },
+  { value: 'slate', label: 'Abu-abu' },
+]
+
+function getStyleOptionsForType(
+  type: CustomFieldType,
+): { value: FieldDisplayStyle; label: string }[] | null {
+  if (type === 'select') {
+    return [
+      { value: 'default', label: 'Dropdown Standar' },
+      { value: 'radio_cards', label: 'Kartu Pilihan (Cards)' },
+      { value: 'segmented', label: 'Segmented Bar (Tab)' },
+    ]
+  }
+  if (type === 'checkbox') {
+    return [
+      { value: 'default', label: 'Checkbox Standar' },
+      { value: 'toggle', label: 'Switch Toggle Modern' },
+    ]
+  }
+  if (type === 'number') {
+    return [
+      { value: 'default', label: 'Input Angka Standar' },
+      { value: 'stepper', label: 'Stepper Tombol (− / +)' },
+      { value: 'rating', label: 'Rating Bintang (1–5)' },
+    ]
+  }
+  return null
+}
 
 function createEmptyField(index: number): CustomFieldDef {
   return {
@@ -49,7 +96,11 @@ function createEmptyField(index: number): CustomFieldDef {
     type: 'text',
     required: false,
     placeholder: '',
+    helperText: '',
     options: [],
+    colSpan: 'full',
+    displayStyle: 'default',
+    accentColor: 'indigo',
   }
 }
 
@@ -63,9 +114,13 @@ export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabPro
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [fields, setFields] = useState<CustomFieldDef[]>([])
+  const [modalMode, setModalMode] = useState<'editor' | 'preview'>('editor')
+  const [livePreviewVals, setLivePreviewVals] = useState<Record<string, unknown>>({})
 
   function openCreateModal() {
     setIsNew(true)
+    setModalMode('editor')
+    setLivePreviewVals({})
     setCode('')
     setTitle('')
     setDescription('')
@@ -83,6 +138,8 @@ export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabPro
 
   function openEditModal(seg: VisitSegment) {
     setIsNew(false)
+    setModalMode('editor')
+    setLivePreviewVals({})
     setCode(seg.segment_code)
     setTitle(seg.title)
     setDescription(seg.description)
@@ -303,24 +360,76 @@ export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabPro
             className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between shrink-0">
-              <div>
-                <h4 className="font-bold text-sm">
+            <div className="p-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h4 className="font-bold text-sm truncate">
                   {isNew ? 'Buat Segmen Kustom Baru' : `Edit Segmen: ${editingSeg.title}`}
                 </h4>
-                <p className="text-[10px] text-indigo-200">
-                  No-Code Segment Builder — Bisa langsung dipasang ke berbagai jabatan
+                <p className="text-[10px] text-indigo-200 truncate">
+                  Atur posisi kolom (1/1, 1/2, 1/3), model input, dan lihat Live Preview
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setEditingSeg(null)}
-                className="text-white/75 hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="flex bg-white/10 p-0.5 rounded-xl text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setModalMode('editor')}
+                    className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                      modalMode === 'editor' ? 'bg-white text-slate-900' : 'text-indigo-100'
+                    }`}
+                  >
+                    Editor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalMode('preview')}
+                    className={`px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer ${
+                      modalMode === 'preview' ? 'bg-teal-400 text-slate-950' : 'text-indigo-100'
+                    }`}
+                  >
+                    <Eye className="h-3 w-3" /> Preview
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingSeg(null)}
+                  className="text-white/75 hover:text-white cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
+            {modalMode === 'preview' ? (
+              <div className="p-4 sm:p-5 flex-1 overflow-y-auto bg-slate-100 space-y-3">
+                <p className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-xl px-3 py-2">
+                  <strong>Live Preview:</strong> Begini tampilan form segmen ini di perangkat petugas
+                  (lebar 1/2 &amp; 1/3 otomatis sejajar di layar lebar &amp; rapi 1 kolom di HP).
+                </p>
+                <CustomSegmentRenderer
+                  segment={{
+                    segment_code: code || 'PREVIEW',
+                    title: title || 'Judul Segmen Kustom',
+                    description,
+                    segment_type: 'CUSTOM',
+                    icon_name: 'Layers',
+                    fields_schema: fields.filter((f) => f.label.trim() !== ''),
+                    is_active: true,
+                  }}
+                  values={livePreviewVals}
+                  onChange={setLivePreviewVals}
+                />
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalMode('editor')}
+                    className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl cursor-pointer"
+                  >
+                    Kembali ke Editor
+                  </button>
+                </div>
+              </div>
+            ) : (
             <form
               onSubmit={handleSaveSubmit}
               className="p-4 sm:p-5 flex-1 overflow-y-auto space-y-4 text-xs"
@@ -452,15 +561,24 @@ export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabPro
                         </label>
                         <select
                           value={f.type}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const nextType = e.target.value as CustomFieldType
                             setFields((prev) =>
                               prev.map((item, i) =>
                                 i === idx
-                                  ? { ...item, type: e.target.value as CustomFieldType }
+                                  ? {
+                                      ...item,
+                                      type: nextType,
+                                      displayStyle: 'default',
+                                      required:
+                                        nextType === 'section_header' || nextType === 'info_box'
+                                          ? false
+                                          : item.required,
+                                    }
                                   : item,
                               ),
                             )
-                          }
+                          }}
                           className="w-full bg-white border border-slate-300 rounded-xl p-2 font-semibold"
                         >
                           {FIELD_TYPES.map((ft) => (
@@ -469,6 +587,122 @@ export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabPro
                             </option>
                           ))}
                         </select>
+                      </div>
+                    </div>
+
+                    {/* Pengaturan Posisi Kolom, Model Tampilan & Catatan */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {f.type !== 'section_header' && (
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                            Posisi / Lebar Kolom
+                          </label>
+                          <select
+                            value={f.colSpan || 'full'}
+                            onChange={(e) =>
+                              setFields((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? { ...item, colSpan: e.target.value as FieldColSpan }
+                                    : item,
+                                ),
+                              )
+                            }
+                            className="w-full bg-white border border-slate-300 rounded-xl p-2 font-semibold"
+                          >
+                            {COL_SPAN_OPTIONS.map((cs) => (
+                              <option key={cs.value} value={cs.value}>
+                                {cs.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {getStyleOptionsForType(f.type) && (
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                            Model Tampilan Input
+                          </label>
+                          <select
+                            value={f.displayStyle || 'default'}
+                            onChange={(e) =>
+                              setFields((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? { ...item, displayStyle: e.target.value as FieldDisplayStyle }
+                                    : item,
+                                ),
+                              )
+                            }
+                            className="w-full bg-white border border-slate-300 rounded-xl p-2 font-semibold text-indigo-700"
+                          >
+                            {getStyleOptionsForType(f.type)?.map((st) => (
+                              <option key={st.value} value={st.value}>
+                                {st.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {(f.type === 'section_header' || f.type === 'info_box') && (
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                            Warna Tema
+                          </label>
+                          <select
+                            value={f.accentColor || 'indigo'}
+                            onChange={(e) =>
+                              setFields((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? { ...item, accentColor: e.target.value as FieldAccentColor }
+                                    : item,
+                                ),
+                              )
+                            }
+                            className="w-full bg-white border border-slate-300 rounded-xl p-2 font-semibold"
+                          >
+                            {ACCENT_OPTIONS.map((ac) => (
+                              <option key={ac.value} value={ac.value}>
+                                {ac.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      <div
+                        className={
+                          getStyleOptionsForType(f.type) ||
+                          f.type === 'info_box'
+                            ? ''
+                            : 'sm:col-span-2'
+                        }
+                      >
+                        <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                          {f.type === 'info_box'
+                            ? 'Isi Pesan Panduan'
+                            : 'Catatan / Keterangan Kecil (Opsional)'}
+                        </label>
+                        <input
+                          type="text"
+                          value={f.helperText ?? ''}
+                          onChange={(e) =>
+                            setFields((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, helperText: e.target.value } : item,
+                              ),
+                            )
+                          }
+                          placeholder={
+                            f.type === 'info_box'
+                              ? 'Tuliskan panduan pengisian untuk petugas...'
+                              : 'Contoh: Isi 0 jika tidak ada'
+                          }
+                          className="w-full bg-white border border-slate-300 rounded-xl p-2"
+                        />
                       </div>
                     </div>
 
@@ -498,21 +732,23 @@ export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabPro
                       </div>
                     )}
 
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={f.required}
-                        onChange={(e) =>
-                          setFields((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, required: e.target.checked } : item,
-                            ),
-                          )
-                        }
-                        className="w-3.5 h-3.5 accent-indigo-600 rounded"
-                      />
-                      <span className="text-[11px] font-semibold text-slate-700">Wajib diisi</span>
-                    </label>
+                    {f.type !== 'section_header' && f.type !== 'info_box' && (
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={f.required}
+                          onChange={(e) =>
+                            setFields((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, required: e.target.checked } : item,
+                              ),
+                            )
+                          }
+                          className="w-3.5 h-3.5 accent-indigo-600 rounded"
+                        />
+                        <span className="text-[11px] font-semibold text-slate-700">Wajib diisi</span>
+                      </label>
+                    )}
                   </div>
                 ))}
               </div>
@@ -539,6 +775,7 @@ export function SegmentBuilderTab({ segments, tableReady }: SegmentBuilderTabPro
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
       )}

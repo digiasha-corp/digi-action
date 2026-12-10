@@ -10,6 +10,20 @@ export type CustomFieldType =
   | 'checkbox'
   | 'photo'
   | 'geotag'
+  | 'section_header'
+  | 'info_box'
+
+export type FieldColSpan = 'full' | 'half' | 'third'
+
+export type FieldDisplayStyle =
+  | 'default'
+  | 'radio_cards'
+  | 'segmented'
+  | 'toggle'
+  | 'stepper'
+  | 'rating'
+
+export type FieldAccentColor = 'indigo' | 'teal' | 'emerald' | 'amber' | 'rose' | 'slate'
 
 export interface CustomFieldDef {
   key: string
@@ -17,7 +31,11 @@ export interface CustomFieldDef {
   type: CustomFieldType
   required: boolean
   placeholder?: string
+  helperText?: string
   options?: string[] // untuk select & multiselect
+  colSpan?: FieldColSpan
+  displayStyle?: FieldDisplayStyle
+  accentColor?: FieldAccentColor
 }
 
 export interface VisitSegment {
