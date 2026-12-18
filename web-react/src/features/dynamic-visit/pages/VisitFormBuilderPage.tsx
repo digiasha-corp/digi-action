@@ -11,7 +11,7 @@ type BuilderTab = 'segments' | 'matrix' | 'submissions'
 export function VisitFormBuilderPage() {
   const [activeTab, setActiveTab] = useState<BuilderTab>('matrix')
 
-  const { data = { segments: [], tableReady: false } } = useQuery({
+  const { data = { segments: [], tableReady: false, sessionMissing: false } } = useQuery({
     queryKey: ['dynamic-visit-segments'],
     queryFn: fetchVisitSegments,
   })
@@ -36,6 +36,21 @@ export function VisitFormBuilderPage() {
           <Sparkles className="h-5 w-5" />
         </div>
       </div>
+
+      {/* Warning jika sesi Auth Supabase kosong / kedaluwarsa */}
+      {data.sessionMissing && (
+        <div className="p-3.5 bg-rose-50 border border-rose-300 rounded-2xl text-xs text-rose-950 flex items-start gap-2.5">
+          <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-bold">Sesi Autentikasi Supabase Tidak Aktif / Kedaluwarsa</p>
+            <p className="text-[11px] text-rose-900">
+              Data katalog segmen dari database tidak dapat dibaca karena sesi login Supabase sudah
+              habis. Silakan klik tombol <strong>Keluar</strong> di pojok kanan atas lalu{' '}
+              <strong>Login ulang</strong> agar seluruh segmen kustom tampil kembali.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Warning jika migrasi SQL belum dijalankan */}
       {!data.tableReady && (

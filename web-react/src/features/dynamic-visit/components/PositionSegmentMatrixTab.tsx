@@ -82,17 +82,30 @@ export function PositionSegmentMatrixTab({
     [segments],
   )
 
-  // Field tambahan dari custom segment untuk kondisi antar-segmen
+  // Field tambahan dari custom segment untuk kondisi antar-segmen (Branching Flow)
   const allRuleFields = useMemo(() => {
     const customFields = segments
       .filter((s) => s.segment_type === 'CUSTOM')
       .flatMap((s) =>
-        s.fields_schema.map((f) => ({
-          field: `answers.${s.segment_code}.${f.key}`,
-          label: `[${s.title}] ${f.label}`,
-          kind: f.type === 'checkbox' ? ('boolean' as const) : f.type === 'number' ? ('number' as const) : ('text' as const),
-          suggestedValues: f.options,
-        })),
+        s.fields_schema
+          .filter(
+            (f) =>
+              f.type !== 'section_header' &&
+              f.type !== 'info_box' &&
+              f.type !== 'master_info' &&
+              f.type !== 'unit_repeater',
+          )
+          .map((f) => ({
+            field: `answers.${s.segment_code}.${f.key}`,
+            label: `Segmen [${s.title}] → ${f.label}`,
+            kind:
+              f.type === 'checkbox'
+                ? ('boolean' as const)
+                : f.type === 'number'
+                  ? ('number' as const)
+                  : ('text' as const),
+            suggestedValues: f.options,
+          })),
       )
     return [...RULE_FIELD_PRESETS, ...customFields]
   }, [segments])
@@ -176,9 +189,14 @@ export function PositionSegmentMatrixTab({
   const saveMutation = useMutation({
     mutationFn: () => savePositionSegmentConfigs(selectedPositionId, configs),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ['dynamic-visit-pos-configs', selectedPositionId],
-      })
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['dynamic-visit-pos-configs', selectedPositionId],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['dynamic-visit-resolved'],
+        }),
+      ])
       alert('Konfigurasi segmen & rule untuk jabatan berhasil disimpan!')
     },
     onError: (err) => alert(err instanceof Error ? err.message : 'Gagal menyimpan konfigurasi'),
@@ -294,8 +312,41 @@ export function PositionSegmentMatrixTab({
           {/* Kolom Kanan: Urutan & Rule Kondisi Muncul */}
           <div className="lg:col-span-7 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
             <h5 className="text-xs font-bold text-slate-800 border-b border-slate-100 pb-2">
-              2. Urutan Tampil &amp; Kondisi Muncul (Conditional Logic)
+              2. Urutan Tampil &amp; Alur Cabang Pertanyaan (Branching Flow)
             </h5>
+
+            {/* Ringkasan Alur Cabang Visual */}
+            {configs.length > 0 && (
+              <div className="p-2.5 bg-indigo-50/60 border border-indigo-200 rounded-xl space-y-1.5">
+                <span className="text-[10px] font-extrabold text-indigo-900 uppercase tracking-wider block">
+                  Peta Alur Form Jabatan Ini:
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  {configs.map((cfg, idx) => {
+                    const seg = segmentMap.get(cfg.segment_code)
+                    const conds = cfg.visibility_rule?.conditions ?? []
+                    return (
+                      <div
+                        key={cfg.segment_code}
+                        className={`px-2 py-1 rounded-lg border font-bold inline-flex items-center gap-1 ${
+                          conds.length > 0
+                            ? 'bg-amber-50 border-amber-300 text-amber-900'
+                            : 'bg-white border-indigo-200 text-slate-800'
+                        }`}
+                      >
+                        <span className="text-indigo-600">{idx + 1}.</span>
+                        <span>{seg?.title || cfg.segment_code}</span>
+                        {conds.length > 0 && (
+                          <span className="text-[9px] font-semibold text-amber-700">
+                            (Cabang: {conds.length} aturan)
+                          </span>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
 
             {configs.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-400">
@@ -321,7 +372,14 @@ export function PositionSegmentMatrixTab({
                           </span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
-                          <label className="inline-flex items-center gap-1 mr-2 cursor-pointer text-[10px] font-bold text-slate-600">
+                          <label
+                            title="Jika tidak dicentang (Opsional), akan muncul tombol 'Tidak Ada Informasi' di kanan atas segmen ini"
+                            className={`inline-flex items-center gap-1 mr-2 px-2 py-0.5 rounded-lg border cursor-pointer text-[10px] font-bold transition ${
+                              cfg.is_required
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                : 'bg-amber-50 border-amber-200 text-amber-800'
+                            }`}
+                          >
                             <input
                               type="checkbox"
                               checked={cfg.is_required}
@@ -334,7 +392,7 @@ export function PositionSegmentMatrixTab({
                               }
                               className="w-3.5 h-3.5 accent-emerald-600"
                             />
-                            Wajib
+                            <span>{cfg.is_required ? 'Wajib' : 'Opsional'}</span>
                           </label>
                           <button
                             type="button"
@@ -444,29 +502,41 @@ export function PositionSegmentMatrixTab({
                               </select>
                               <div className="sm:col-span-3">
                                 {opMeta?.needsValue ? (
-                                  <input
-                                    type="text"
-                                    list={`rule-val-${cfg.segment_code}-${cIdx}`}
-                                    value={String(cond.value ?? '')}
-                                    onChange={(e) =>
-                                      updateCondition(cfg.segment_code, cIdx, {
-                                        value: e.target.value,
-                                      })
-                                    }
-                                    placeholder="Nilai..."
-                                    className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-[11px] font-semibold"
-                                  />
+                                  fieldMeta?.suggestedValues &&
+                                  fieldMeta.suggestedValues.length > 0 ? (
+                                    <select
+                                      value={String(cond.value ?? '')}
+                                      onChange={(e) =>
+                                        updateCondition(cfg.segment_code, cIdx, {
+                                          value: e.target.value,
+                                        })
+                                      }
+                                      className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-[11px] font-semibold"
+                                    >
+                                      <option value="">-- Pilih Nilai --</option>
+                                      {fieldMeta.suggestedValues.map((sv) => (
+                                        <option key={sv} value={sv}>
+                                          {sv}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  ) : (
+                                    <input
+                                      type="text"
+                                      value={String(cond.value ?? '')}
+                                      onChange={(e) =>
+                                        updateCondition(cfg.segment_code, cIdx, {
+                                          value: e.target.value,
+                                        })
+                                      }
+                                      placeholder="Nilai..."
+                                      className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-[11px] font-semibold"
+                                    />
+                                  )
                                 ) : (
                                   <span className="text-[10px] text-slate-400 italic px-1">
                                     Tanpa nilai
                                   </span>
-                                )}
-                                {fieldMeta?.suggestedValues && (
-                                  <datalist id={`rule-val-${cfg.segment_code}-${cIdx}`}>
-                                    {fieldMeta.suggestedValues.map((sv) => (
-                                      <option key={sv} value={sv} />
-                                    ))}
-                                  </datalist>
                                 )}
                               </div>
                               <button

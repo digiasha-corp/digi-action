@@ -1,5 +1,23 @@
 export type SegmentType = 'CORE' | 'CUSTOM'
 
+export type SegmentDisplayMode = 'standard' | 'facility_list'
+
+export type FacilityUnitFilterMode =
+  | 'LIVE'
+  | 'LIVE_EXPIRED'
+  | 'LIVE_EXPIRED_GPS'
+  | 'ON_PROCESS'
+  | 'ALL'
+
+export interface FacilitySegmentConfig {
+  contractFilter: FacilityUnitFilterMode
+  onlyOverdue?: boolean
+  onlyWithGps?: boolean
+  onlyNearJto?: boolean
+  requireAllUnits?: boolean
+  itemButtonLabel?: string
+}
+
 export type CustomFieldType =
   | 'text'
   | 'textarea'
@@ -10,14 +28,21 @@ export type CustomFieldType =
   | 'tags'
   | 'checkbox'
   | 'photo'
+  | 'video'
+  | 'media'
   | 'geotag'
+  | 'gps_check'
+  | 'master_info'
+  | 'unit_repeater'
   | 'section_header'
   | 'info_box'
 
-export type FieldColSpan = 'full' | 'half' | 'third'
+export type FieldColSpan = 'full' | 'two_thirds' | 'half' | 'third'
 
 export type FieldDisplayStyle =
   | 'default'
+  | 'searchable_dropdown'
+  | 'popup'
   | 'radio_cards'
   | 'segmented'
   | 'toggle'
@@ -26,6 +51,44 @@ export type FieldDisplayStyle =
 
 export type FieldAccentColor = 'indigo' | 'teal' | 'emerald' | 'amber' | 'rose' | 'slate'
 
+export type FieldDataSource = 'manual' | 'm_dealer' | 'm_facility_unit'
+export type UnitContractFilter = 'ALL' | 'LIVE' | 'LIVE_EXPIRED' | 'ON_PROCESS'
+export type DealerDropdownFilterPreset =
+  | 'ALL'
+  | 'ACTIVE_ONLY'
+  | 'NEW_MITRA_ONLY'
+  | 'PRIORITY_ONLY'
+  | 'HAS_CONCERN'
+
+export interface DealerFilterRule {
+  whenField: string
+  whenValue: string
+  applyFilter: DealerDropdownFilterPreset
+}
+export type MasterInfoFieldKey =
+  | 'cabang'
+  | 'area_cover'
+  | 'live_units_count'
+  | 'urgency_level'
+  | 'aging_visit'
+  | 'concern'
+
+export type UnitRepeaterSubFieldType =
+  | 'text'
+  | 'textarea'
+  | 'select'
+  | 'multiselect'
+  | 'checkbox'
+  | 'photo'
+
+export interface UnitRepeaterSubField {
+  key: string
+  label: string
+  type: UnitRepeaterSubFieldType
+  required?: boolean
+  options?: string[]
+}
+
 export interface CustomFieldDef {
   key: string
   label: string
@@ -33,10 +96,24 @@ export interface CustomFieldDef {
   required: boolean
   placeholder?: string
   helperText?: string
-  options?: string[] // untuk select & multiselect
+  options?: string[] // untuk select & multiselect (manual)
   colSpan?: FieldColSpan
   displayStyle?: FieldDisplayStyle
   accentColor?: FieldAccentColor
+  // Fase 1: Master Data Binding & Custom Unit Repeater
+  dataSource?: FieldDataSource
+  dataSourceField?: string
+  contractFilter?: UnitContractFilter
+  dealerFilter?: DealerDropdownFilterPreset
+  dealerFilterRules?: DealerFilterRule[]
+  optionsFormula?: string
+  dataFilterFormula?: string
+  masterInfoFields?: MasterInfoFieldKey[]
+  unitSubFields?: UnitRepeaterSubField[]
+  unitRequireAll?: boolean
+  allowMultiple?: boolean
+  // Conditional visibility di level field (mendukung multi-syarat AND/OR & konteks database)
+  visibilityRule?: VisibilityRule | null
 }
 
 export interface VisitSegment {
@@ -46,6 +123,10 @@ export interface VisitSegment {
   segment_type: SegmentType
   icon_name: string
   fields_schema: CustomFieldDef[]
+  allow_no_info?: boolean
+  segment_mode?: SegmentDisplayMode
+  facility_config?: FacilitySegmentConfig | null
+  wa_template?: string
   is_active: boolean
 }
 

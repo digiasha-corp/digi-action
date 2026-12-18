@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useState } from 'react'
+import { CustomFacilitySegmentRenderer } from '@/features/dynamic-visit/components/CustomFacilitySegmentRenderer'
 import { CustomSegmentRenderer } from '@/features/dynamic-visit/components/CustomSegmentRenderer'
 import type { VisitSegment } from '@/features/dynamic-visit/types'
 
@@ -313,12 +314,21 @@ export function SegmentPreviewModal({ segment, onClose }: SegmentPreviewModalPro
         {/* Preview Body */}
         <div className="flex-1 overflow-y-auto p-4 bg-slate-100/80">
           {segment.segment_type === 'CUSTOM' ? (
-            <CustomSegmentRenderer
-              key={segment.segment_code}
-              segment={segment}
-              values={previewAnswers}
-              onChange={(next) => setPreviewAnswers(next)}
-            />
+            segment.segment_mode === 'facility_list' ? (
+              <CustomFacilitySegmentRenderer
+                key={segment.segment_code}
+                segment={segment}
+                values={previewAnswers}
+                onChange={(next) => setPreviewAnswers(next)}
+              />
+            ) : (
+              <CustomSegmentRenderer
+                key={segment.segment_code}
+                segment={segment}
+                values={previewAnswers}
+                onChange={(next) => setPreviewAnswers(next)}
+              />
+            )
           ) : (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
               <div className="border-b border-slate-100 pb-2">

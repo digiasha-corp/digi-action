@@ -26,12 +26,20 @@ import {
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/hooks/AuthContext'
+import { CustomFacilitySegmentRenderer } from '@/features/dynamic-visit/components/CustomFacilitySegmentRenderer'
 import { CustomSegmentRenderer } from '@/features/dynamic-visit/components/CustomSegmentRenderer'
+import { filterUnitsByContract } from '@/features/dynamic-visit/components/CustomUnitRepeaterField'
 import {
   fetchResolvedSegmentsForPosition,
   submitDynamicVisit,
 } from '@/features/dynamic-visit/services/dynamicVisitService'
 import type { DynamicFormContext } from '@/features/dynamic-visit/types'
+import {
+  buildFieldEvalContext,
+  evaluateFieldRule,
+  filterFacilitiesByConfig,
+  resolvePlaceholders,
+} from '@/features/dynamic-visit/utils/fieldContextEngine'
 import { evaluateVisibilityRule } from '@/features/dynamic-visit/utils/ruleEvaluator'
 import { OnboardingValidationSection } from '@/features/fac-visit/components/OnboardingValidationSection'
 import { UnitCheckModal } from '@/features/fac-visit/components/UnitCheckModal'
@@ -247,6 +255,7 @@ export function DynamicVisitPage() {
       segment_code: string
       segment_title: string
       payload: Record<string, unknown>
+      wa_block?: string
     }[] = []
 
     for (const item of visibleSegments) {
@@ -328,10 +337,102 @@ export function DynamicVisitPage() {
         })
       } else if (item.segment.segment_type === 'CUSTOM') {
         const vals = customAnswers[code] ?? {}
+        const segIsOptional = !item.is_required
+        const markedNoInfo = segIsOptional && Boolean(vals._no_info)
+
+        if (markedNoInfo) {
+          answersPayload.push({
+            segment_code: code,
+            segment_title: title,
+            payload: { _no_info: true, keterangan: 'Tidak Ada Informasi' },
+            wa_block: `*${title.toUpperCase()}:*\n• Tidak Ada Informasi`,
+          })
+          continue
+        }
+
+        if (item.segment.segment_mode === 'facility_list') {
+          const requireAll = item.segment.facility_config?.requireAllUnits !== false
+          const expectedUnits = selectedDealer
+            ? filterFacilitiesByConfig(selectedDealer.units, item.segment.facility_config)
+            : []
+          const checkedArr = Array.isArray(vals.units)
+            ? (vals.units as Record<string, unknown>[])
+            : []
+          if (requireAll && selectedDealer && expectedUnits.length > 0 && checkedArr.length < expectedUnits.length) {
+            alert(
+              `Segmen "${title}" wajib memeriksa seluruh ${expectedUnits.length} unit fasilitas (baru terisi ${checkedArr.length})!`,
+            )
+            return
+          }
+
+          let waBlock: string | undefined
+          if (item.segment.wa_template && item.segment.wa_template.trim() !== '' && checkedArr.length > 0) {
+            const perUnitBlocks = checkedArr.map((uAns) => {
+              const matchedUnit =
+                selectedDealer?.units.find((u) => u.no_fasilitas === String(uAns.no_fasilitas || '')) ??
+                null
+              const uCtx = buildFieldEvalContext({
+                values: uAns,
+                dealer: selectedDealer,
+                unit: matchedUnit,
+                user,
+              })
+              return resolvePlaceholders(item.segment.wa_template, uCtx).trim()
+            })
+            waBlock = `*${title.toUpperCase()}:*\n${perUnitBlocks.join('\n')}`
+          }
+
+          answersPayload.push({
+            segment_code: code,
+            segment_title: title,
+            payload: vals,
+            wa_block: waBlock,
+          })
+          continue
+        }
+
+        const fieldEvalCtx = buildFieldEvalContext({
+          values: vals,
+          dealer: selectedDealer,
+          user,
+        })
+
         for (const f of item.segment.fields_schema) {
-          if (f.type === 'section_header' || f.type === 'info_box') continue
+          if (f.type === 'section_header' || f.type === 'info_box' || f.type === 'master_info') {
+            continue
+          }
+          if (!evaluateFieldRule(f.visibilityRule, fieldEvalCtx)) {
+            continue
+          }
+          if (f.type === 'unit_repeater' && f.unitRequireAll && selectedDealer) {
+            const expectedUnits = filterUnitsByContract(selectedDealer.units, f.contractFilter)
+            const filledArr = Array.isArray(vals[f.key]) ? (vals[f.key] as unknown[]) : []
+            if (expectedUnits.length > 0 && filledArr.length < expectedUnits.length) {
+              alert(
+                `Checklist "${f.label}" pada segmen "${title}" wajib diisi untuk seluruh ${expectedUnits.length} unit (baru terisi ${filledArr.length})!`,
+              )
+              return
+            }
+          }
           if (f.required) {
             const v = vals[f.key]
+            if (f.type === 'gps_check') {
+              const g =
+                v && typeof v === 'object'
+                  ? (v as { checked?: boolean; passed?: boolean; warning_confirmed?: boolean })
+                  : null
+              if (!g?.checked) {
+                alert(`"${f.label}" pada segmen "${title}" wajib klik "Cek GPS" terlebih dahulu!`)
+                return
+              }
+              if (!g.passed && !g.warning_confirmed) {
+                alert(
+                  `"${f.label}" pada segmen "${title}" memiliki peringatan GPS — centang konfirmasi terlebih dahulu!`,
+                )
+                return
+              }
+              continue
+            }
             const empty =
               v === undefined ||
               v === null ||
@@ -344,10 +445,17 @@ export function DynamicVisitPage() {
             }
           }
         }
+
+        const customWaBlock =
+          item.segment.wa_template && item.segment.wa_template.trim() !== ''
+            ? resolvePlaceholders(item.segment.wa_template, fieldEvalCtx).trim()
+            : undefined
+
         answersPayload.push({
           segment_code: code,
           segment_title: title,
           payload: vals,
+          wa_block: customWaBlock,
         })
       }
     }
@@ -719,12 +827,42 @@ export function DynamicVisitPage() {
             )
           }
 
-          // CUSTOM NO-CODE SEGMENT
+          // CUSTOM NO-CODE SEGMENT (Standar atau Mode Daftar Fasilitas Popup)
+          const segIsOptional = !item.is_required
+          if (item.segment.segment_mode === 'facility_list') {
+            return (
+              <CustomFacilitySegmentRenderer
+                key={code}
+                segment={item.segment}
+                isOptional={segIsOptional}
+                values={customAnswers[code] ?? {}}
+                currentUser={user}
+                masterData={{
+                  dealers: masterData.dealers,
+                  selectedDealer,
+                  onSelectDealerFromCustom: setDealerId,
+                }}
+                onChange={(next) =>
+                  setCustomAnswers((prev) => ({
+                    ...prev,
+                    [code]: next,
+                  }))
+                }
+              />
+            )
+          }
           return (
             <CustomSegmentRenderer
               key={code}
               segment={item.segment}
+              isOptional={segIsOptional}
               values={customAnswers[code] ?? {}}
+              currentUser={user}
+              masterData={{
+                dealers: masterData.dealers,
+                selectedDealer,
+                onSelectDealerFromCustom: setDealerId,
+              }}
               onChange={(next) =>
                 setCustomAnswers((prev) => ({
                   ...prev,

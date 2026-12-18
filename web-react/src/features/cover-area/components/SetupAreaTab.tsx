@@ -218,8 +218,9 @@ export function SetupAreaTab({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {filteredAreas.map((area) => {
             const areaDealers = dealersByArea.get(area.id_area) || []
-            const picFac = area.pic_fac_id ? empMap.get(area.pic_fac_id) : undefined
-            const picMkt = area.pic_marketing_id ? empMap.get(area.pic_marketing_id) : undefined
+            const assignedPics = area.pic_ids
+              .map((id) => empMap.get(id))
+              .filter((e): e is PicEmployee => Boolean(e))
 
             return (
               <div
@@ -261,23 +262,31 @@ export function SetupAreaTab({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-[11px]">
-                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/70">
-                      <span className="text-[9px] text-slate-400 font-bold uppercase block">
-                        PIC FAC
-                      </span>
-                      <span className="font-bold text-slate-800 truncate block mt-0.5">
-                        {picFac ? picFac.name : 'Belum ditugaskan'}
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9px] text-slate-500 font-bold uppercase">
+                        PIC Ditugaskan ({assignedPics.length})
                       </span>
                     </div>
-                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/70">
-                      <span className="text-[9px] text-slate-400 font-bold uppercase block">
-                        PIC Marketing (MD)
+                    {assignedPics.length === 0 ? (
+                      <span className="text-[11px] text-slate-400 italic block">
+                        Belum ada PIC ditugaskan
                       </span>
-                      <span className="font-bold text-slate-800 truncate block mt-0.5">
-                        {picMkt ? picMkt.name : 'Belum ditugaskan'}
-                      </span>
-                    </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {assignedPics.map((pic) => (
+                          <span
+                            key={pic.id}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-800 shadow-2xs"
+                          >
+                            <span>{pic.name}</span>
+                            <span className="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700">
+                              {pic.jabatan}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 

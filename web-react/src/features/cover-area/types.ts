@@ -5,6 +5,8 @@ export interface CoverArea {
   unit_name: string
   pic_fac_id: string | null
   pic_marketing_id: string | null
+  /** Multi-PIC (N:M) — semua employee_id yang ditugaskan ke cover area ini (lintas jabatan) */
+  pic_ids: string[]
   is_active: boolean
 }
 

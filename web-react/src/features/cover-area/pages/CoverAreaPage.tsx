@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Layers, MapPin, UserCheck } from 'lucide-react'
+import { AlertTriangle, Layers, MapPin, UserCheck } from 'lucide-react'
 import { useState } from 'react'
 import { useAuth } from '@/features/auth/hooks/AuthContext'
 import { PicAssignmentTab } from '@/features/cover-area/components/PicAssignmentTab'
@@ -17,10 +17,15 @@ export function CoverAreaPage() {
   const { user } = useAuth()
   const [activeTab, setActiveTab] = useState<CoverAreaTab>('setup')
 
-  const { data: areas = [], isLoading: areasLoading } = useQuery({
+  const {
+    data: areaRes = { areas: [], multiPicTableReady: true },
+    isLoading: areasLoading,
+  } = useQuery({
     queryKey: ['cover-areas'],
     queryFn: fetchCoverAreas,
   })
+  const areas = areaRes.areas
+  const multiPicTableReady = areaRes.multiPicTableReady
   const { data: dealers = [] } = useQuery({
     queryKey: ['cover-area-dealers'],
     queryFn: fetchDealersForCoverArea,
@@ -59,6 +64,23 @@ export function CoverAreaPage() {
         </div>
       </div>
 
+      {!multiPicTableReady && (
+        <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl text-xs text-amber-950 flex items-start gap-2.5">
+          <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-bold">Tabel Multi-PIC Cover Area Belum Aktif di Supabase</p>
+            <p className="text-[11px] text-amber-900">
+              Jalankan file SQL{' '}
+              <code className="px-1.5 py-0.5 bg-amber-100 rounded font-mono font-bold">
+                supabase/45_cover_area_multi_pic.sql
+              </code>{' '}
+              di Supabase SQL Editor untuk mengaktifkan penugasan Multi-PIC lintas jabatan (data lama
+              FAC &amp; MD otomatis dimigrasikan).
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Navigasi 2 Tab */}
       <div className="flex space-x-1.5 p-1.5 bg-slate-200/90 rounded-2xl text-xs font-bold shadow-inner">
         <button
@@ -96,7 +118,12 @@ export function CoverAreaPage() {
           isLoading={areasLoading}
         />
       ) : (
-        <PicAssignmentTab areas={areas} employees={employees} isLoading={areasLoading} />
+        <PicAssignmentTab
+          areas={areas}
+          employees={employees}
+          isLoading={areasLoading}
+          tableReady={multiPicTableReady}
+        />
       )}
     </div>
   )

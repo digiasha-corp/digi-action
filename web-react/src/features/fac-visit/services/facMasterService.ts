@@ -26,6 +26,51 @@ const SCORE_TO_LEVEL: Record<number, UrgencyLevel> = {
   0: 'Normal',
 }
 
+function isHeadOfficeScopeUser(user: AuthUser): boolean {
+  const tipe = String(user.tipe_unit || '').toUpperCase()
+  const cabang = String(user.cabang || '').toUpperCase()
+  const jabatan = String(user.jabatan || user.role || '').toUpperCase()
+  if (
+    tipe.includes('HO') ||
+    tipe.includes('PUSAT') ||
+    tipe.includes('HEAD') ||
+    tipe.includes('DIREKSI') ||
+    tipe.includes('BOD')
+  ) {
+    return true
+  }
+  if (
+    cabang === '' ||
+    cabang === 'PUSAT' ||
+    cabang.includes('HEAD OFFICE') ||
+    cabang.includes('KANTOR PUSAT') ||
+    cabang === 'HO'
+  ) {
+    return true
+  }
+  if (
+    jabatan.includes('CHIEF') ||
+    jabatan.includes('DIRECTOR') ||
+    jabatan.includes('DIREKTUR') ||
+    jabatan.includes('CEO') ||
+    jabatan.includes('COO') ||
+    jabatan.includes('CFO') ||
+    jabatan.includes('HEAD') ||
+    jabatan.includes('ADMIN')
+  ) {
+    return true
+  }
+  return false
+}
+
+function normalizeBranchToken(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/\b(kantor|cabang|office|branch|unit|area)\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export function normalizeDealerKey(str: string | null | undefined): string {
   return String(str || '')
     .replace(/\s*\([^)]*\)\s*$/, '')
@@ -221,24 +266,71 @@ export function computeDealerPriority(dealer: DealerMasterItem): ComputedDealerP
 }
 
 export async function fetchUserFacCoverAreas(user: AuthUser): Promise<UserCoverAreaInfo[]> {
-  const nip = String(user.nip || '').trim()
-  if (!nip) return []
+  const empId = String(user.employee_id || user.id || '').trim()
+  if (!empId) return []
 
-  const { data: areas } = await supabase
-    .from('m_cover_area')
-    .select('id, nama_area, pic_fac_nip, m_cover_area_dealers(dealer_name)')
-    .eq('pic_fac_nip', nip)
+  const areaIdSet = new Set<string>()
 
-  if (!Array.isArray(areas) || areas.length === 0) return []
+  // 1. Cek tabel Multi-PIC baru (m_cover_area_pics) — mendukung semua jabatan
+  const { data: multiRows, error: multiErr } = await supabase
+    .from('m_cover_area_pics')
+    .select('cover_area_id')
+    .eq('employee_id', empId)
 
-  return areas.map((a) => {
-    const rawDealers = Array.isArray(a.m_cover_area_dealers)
-      ? (a.m_cover_area_dealers as { dealer_name?: string }[])
-      : []
+  if (!multiErr && Array.isArray(multiRows)) {
+    for (const r of multiRows) {
+      if (r.cover_area_id) areaIdSet.add(String(r.cover_area_id))
+    }
+  }
+
+  // 2. Fallback kompatibilitas kolom lama m_cover_area (pic_fac_id / pic_marketing_id)
+  if (areaIdSet.size === 0) {
+    const { data: legacyAreas } = await supabase
+      .from('m_cover_area')
+      .select('id_area')
+      .eq('is_active', true)
+      .or(`pic_fac_id.eq.${empId},pic_marketing_id.eq.${empId}`)
+
+    if (Array.isArray(legacyAreas)) {
+      for (const a of legacyAreas) {
+        if (a.id_area) areaIdSet.add(String(a.id_area))
+      }
+    }
+  }
+
+  const areaIds = Array.from(areaIdSet)
+  if (areaIds.length === 0) return []
+
+  const [areaMetaRes, dealerRes] = await Promise.all([
+    supabase
+      .from('m_cover_area')
+      .select('id_area, nama_area')
+      .eq('is_active', true)
+      .in('id_area', areaIds),
+    supabase
+      .from('m_dealer')
+      .select('dealer_name, cover_area_id')
+      .in('cover_area_id', areaIds),
+  ])
+
+  const dealersByAreaId = new Map<string, string[]>()
+  if (Array.isArray(dealerRes.data)) {
+    for (const d of dealerRes.data) {
+      const aid = String(d.cover_area_id || '')
+      const name = String(d.dealer_name || '').trim()
+      if (!aid || !name) continue
+      const list = dealersByAreaId.get(aid) ?? []
+      list.push(name)
+      dealersByAreaId.set(aid, list)
+    }
+  }
+
+  return (areaMetaRes.data ?? []).map((a) => {
+    const aid = String(a.id_area)
     return {
-      id: String(a.id),
+      id: aid,
       nama_area: String(a.nama_area || ''),
-      dealer_names: rawDealers.map((d) => String(d.dealer_name || '')).filter(Boolean),
+      dealer_names: dealersByAreaId.get(aid) ?? [],
     }
   })
 }
@@ -378,8 +470,25 @@ export async function fetchFacMasterDealers(
     return computeDealerPriority(master)
   })
 
+  // Lapis 1 (Otomatis): Cover Area -> Cabang User -> HO (Semua)
   if (coveredDealerNormSet.size > 0) {
     dealers = dealers.filter((d) => coveredDealerNormSet.has(normalizeDealerKey(d.dealer_name)))
+  } else if (!isHeadOfficeScopeUser(user) && user.cabang) {
+    const userBranchTok = normalizeBranchToken(user.cabang)
+    if (userBranchTok) {
+      const branchFiltered = dealers.filter((d) => {
+        const dBranchTok = normalizeBranchToken(d.cabang || '')
+        if (!dBranchTok) return false
+        return (
+          dBranchTok === userBranchTok ||
+          dBranchTok.includes(userBranchTok) ||
+          userBranchTok.includes(dBranchTok)
+        )
+      })
+      if (branchFiltered.length > 0) {
+        dealers = branchFiltered
+      }
+    }
   }
 
   return { dealers, coverAreas }

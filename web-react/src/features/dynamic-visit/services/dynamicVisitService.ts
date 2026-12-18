@@ -2,8 +2,10 @@ import type { AuthUser } from '@/features/auth/types'
 import {
   CORE_SEGMENTS_FALLBACK,
   type CustomFieldDef,
+  type FacilitySegmentConfig,
   type PositionSegmentConfig,
   type ResolvedPositionSegment,
+  type SegmentDisplayMode,
   type VisibilityRule,
   type VisitSegment,
   type VisitSubmissionAnswerRecord,
@@ -16,7 +18,11 @@ const MEDIA_BUCKET = import.meta.env.VITE_SUPABASE_MEDIA_BUCKET || 'digiasha-med
 export async function fetchVisitSegments(): Promise<{
   segments: VisitSegment[]
   tableReady: boolean
+  sessionMissing?: boolean
 }> {
+  const { data: sessionData } = await supabase.auth.getSession()
+  const hasSession = Boolean(sessionData?.session)
+
   const { data, error } = await supabase
     .from('visit_segments')
     .select('*')
@@ -24,24 +30,56 @@ export async function fetchVisitSegments(): Promise<{
     .order('title', { ascending: true })
 
   if (error) {
-    return { segments: CORE_SEGMENTS_FALLBACK, tableReady: false }
+    return { segments: CORE_SEGMENTS_FALLBACK, tableReady: false, sessionMissing: !hasSession }
   }
 
-  const rows = (data ?? []).map((row): VisitSegment => ({
-    segment_code: String(row.segment_code),
-    title: String(row.title || row.segment_code),
-    description: String(row.description || ''),
-    segment_type: row.segment_type === 'CORE' ? 'CORE' : 'CUSTOM',
-    icon_name: String(row.icon_name || 'Layers'),
-    fields_schema: Array.isArray(row.fields_schema)
-      ? (row.fields_schema as CustomFieldDef[])
-      : [],
-    is_active: row.is_active !== false,
-  }))
+  const rows = (data ?? []).map((row): VisitSegment => {
+    const rawSchema = row.fields_schema
+    const isWrapped =
+      rawSchema !== null &&
+      typeof rawSchema === 'object' &&
+      !Array.isArray(rawSchema) &&
+      'fields' in rawSchema
+    const fieldsSchema = Array.isArray(rawSchema)
+      ? (rawSchema as CustomFieldDef[])
+      : isWrapped && Array.isArray((rawSchema as { fields?: unknown }).fields)
+        ? (rawSchema as { fields: CustomFieldDef[] }).fields
+        : []
+    const allowNoInfo = isWrapped
+      ? Boolean((rawSchema as { allow_no_info?: unknown }).allow_no_info)
+      : false
+    const segmentMode: SegmentDisplayMode =
+      isWrapped && (rawSchema as { segment_mode?: unknown }).segment_mode === 'facility_list'
+        ? 'facility_list'
+        : 'standard'
+    const facilityConfig =
+      isWrapped && (rawSchema as { facility_config?: unknown }).facility_config
+        ? ((rawSchema as { facility_config: FacilitySegmentConfig }).facility_config)
+        : null
+    const waTemplate =
+      isWrapped && typeof (rawSchema as { wa_template?: unknown }).wa_template === 'string'
+        ? ((rawSchema as { wa_template: string }).wa_template)
+        : ''
+
+    return {
+      segment_code: String(row.segment_code),
+      title: String(row.title || row.segment_code),
+      description: String(row.description || ''),
+      segment_type: row.segment_type === 'CORE' ? 'CORE' : 'CUSTOM',
+      icon_name: String(row.icon_name || 'Layers'),
+      fields_schema: fieldsSchema,
+      allow_no_info: allowNoInfo,
+      segment_mode: segmentMode,
+      facility_config: facilityConfig,
+      wa_template: waTemplate,
+      is_active: row.is_active !== false,
+    }
+  })
 
   return {
     segments: rows.length > 0 ? rows : CORE_SEGMENTS_FALLBACK,
     tableReady: true,
+    sessionMissing: rows.length === 0 && !hasSession,
   }
 }
 
@@ -53,6 +91,22 @@ export async function upsertVisitSegment(seg: VisitSegment): Promise<void> {
   if (!code) throw new Error('Kode segmen wajib diisi!')
   if (!seg.title.trim()) throw new Error('Judul segmen wajib diisi!')
 
+  const needsMetaWrapper =
+    Boolean(seg.allow_no_info) ||
+    seg.segment_mode === 'facility_list' ||
+    Boolean(seg.facility_config) ||
+    Boolean(seg.wa_template && seg.wa_template.trim() !== '')
+
+  const serializedSchema = needsMetaWrapper
+    ? {
+        allow_no_info: Boolean(seg.allow_no_info),
+        segment_mode: seg.segment_mode || 'standard',
+        facility_config: seg.facility_config ?? null,
+        wa_template: seg.wa_template?.trim() || '',
+        fields: seg.fields_schema,
+      }
+    : seg.fields_schema
+
   const { error } = await supabase.from('visit_segments').upsert(
     {
       segment_code: code,
@@ -60,7 +114,7 @@ export async function upsertVisitSegment(seg: VisitSegment): Promise<void> {
       description: seg.description.trim(),
       segment_type: seg.segment_type,
       icon_name: seg.icon_name || 'Layers',
-      fields_schema: seg.fields_schema,
+      fields_schema: serializedSchema,
       is_active: seg.is_active,
       updated_at: new Date().toISOString(),
     },
@@ -162,15 +216,32 @@ export async function uploadDynamicVisitPhoto(
 ): Promise<string> {
   const res = await fetch(previewUrlOrDataUrl)
   const blob = await res.blob()
+  const mime = blob.type || 'image/jpeg'
+  const ext = mime.includes('mp4')
+    ? 'mp4'
+    : mime.includes('webm')
+      ? 'webm'
+      : mime.includes('quicktime')
+        ? 'mov'
+        : mime.includes('png')
+          ? 'png'
+          : 'jpg'
   const safe = prefix.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'DYN'
-  const path = `dynamic_visits/${safe}-${Date.now()}-${Math.floor(Math.random() * 10000)}.jpg`
+  const path = `dynamic_visits/${safe}-${Date.now()}-${Math.floor(Math.random() * 10000)}.${ext}`
   const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, blob, {
-    contentType: blob.type || 'image/jpeg',
+    contentType: mime,
     upsert: true,
   })
-  if (error) throw new Error(`Gagal upload foto (${prefix}): ${error.message}`)
+  if (error) throw new Error(`Gagal upload media (${prefix}): ${error.message}`)
   const { data } = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(path)
   return data.publicUrl
+}
+
+function isLocalMediaUrl(val: unknown): val is string {
+  return (
+    typeof val === 'string' &&
+    (val.startsWith('blob:') || val.startsWith('data:image') || val.startsWith('data:video'))
+  )
 }
 
 export interface SubmitDynamicVisitInput {
@@ -186,6 +257,7 @@ export interface SubmitDynamicVisitInput {
     segment_code: string
     segment_title: string
     payload: Record<string, unknown>
+    wa_block?: string
   }[]
 }
 
@@ -199,13 +271,44 @@ export async function submitDynamicVisit(
     selfieUrl = await uploadDynamicVisitPhoto(input.selfieDataUrl, `SELFIE-${input.user.nip || 'PIC'}`)
   }
 
-  // Upload foto di dalam custom segment payloads (field yang bernilai blob:/data:image)
+  // Upload foto/video di dalam custom segment payloads (single, multiple array, dan nested array units)
   const processedAnswers: SubmitDynamicVisitInput['segmentAnswers'] = []
   for (const ans of input.segmentAnswers) {
     const cloned: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(ans.payload)) {
-      if (typeof v === 'string' && (v.startsWith('blob:') || v.startsWith('data:image'))) {
+      if (isLocalMediaUrl(v)) {
         cloned[k] = await uploadDynamicVisitPhoto(v, `${ans.segment_code}-${k}`)
+      } else if (Array.isArray(v)) {
+        const nextArr: unknown[] = []
+        for (let i = 0; i < v.length; i++) {
+          const item = v[i]
+          if (isLocalMediaUrl(item)) {
+            nextArr.push(await uploadDynamicVisitPhoto(item, `${ans.segment_code}-${k}-${i}`))
+          } else if (item && typeof item === 'object' && !Array.isArray(item)) {
+            const itemObj: Record<string, unknown> = {}
+            for (const [ik, iv] of Object.entries(item as Record<string, unknown>)) {
+              if (isLocalMediaUrl(iv)) {
+                itemObj[ik] = await uploadDynamicVisitPhoto(iv, `${ans.segment_code}-${i}-${ik}`)
+              } else if (Array.isArray(iv)) {
+                const subArr: unknown[] = []
+                for (let j = 0; j < iv.length; j++) {
+                  subArr.push(
+                    isLocalMediaUrl(iv[j])
+                      ? await uploadDynamicVisitPhoto(iv[j], `${ans.segment_code}-${i}-${ik}-${j}`)
+                      : iv[j],
+                  )
+                }
+                itemObj[ik] = subArr
+              } else {
+                itemObj[ik] = iv
+              }
+            }
+            nextArr.push(itemObj)
+          } else {
+            nextArr.push(item)
+          }
+        }
+        cloned[k] = nextArr
       } else {
         cloned[k] = v
       }
@@ -264,17 +367,56 @@ export async function submitDynamicVisit(
 
   for (const ans of processedAnswers) {
     if (ans.segment_code === 'IDENTITAS_KUNJUNGAN' || ans.segment_code === 'BUKTI_LAPANGAN') continue
+
+    // Jika segmen memiliki Format Laporan WA kustom (dari Form Builder), gabungkan langsung
+    if (ans.wa_block && ans.wa_block.trim() !== '') {
+      waText += `\n${ans.wa_block.trim()}\n`
+      continue
+    }
+
     const entries = Object.entries(ans.payload).filter(
-      ([, v]) => v !== null && v !== undefined && String(v).trim() !== '',
+      ([k, v]) => !k.startsWith('_') && v !== null && v !== undefined && String(v).trim() !== '',
     )
     if (entries.length === 0) continue
     waText += `\n*${ans.segment_title.toUpperCase()}:*\n`
     for (const [k, v] of entries) {
+      if (k === 'units' && Array.isArray(v)) {
+        for (const u of v) {
+          if (u && typeof u === 'object') {
+            const uObj = u as Record<string, unknown>
+            const nopol = String(uObj.nopol || '-')
+            const unitName = String(uObj.unit || '')
+            waText += `• *${nopol}*${unitName ? ` (${unitName})` : ''}\n`
+            for (const [uk, uv] of Object.entries(uObj)) {
+              if (
+                uk.startsWith('_') ||
+                ['no_fasilitas', 'nopol', 'unit', 'contract_status', 'overdue_days'].includes(uk) ||
+                uv === null ||
+                uv === undefined ||
+                String(uv).trim() === ''
+              ) {
+                continue
+              }
+              const uvStr = Array.isArray(uv)
+                ? uv.join(', ')
+                : typeof uv === 'object' && typeof (uv as { summary?: unknown }).summary === 'string'
+                  ? String((uv as { summary: string }).summary)
+                  : typeof uv === 'object'
+                    ? JSON.stringify(uv)
+                    : String(uv)
+              waText += `  - ${uk}: ${uvStr}\n`
+            }
+          }
+        }
+        continue
+      }
       const displayVal = Array.isArray(v)
         ? v.join(', ')
-        : typeof v === 'object'
-          ? JSON.stringify(v)
-          : String(v)
+        : typeof v === 'object' && typeof (v as { summary?: unknown }).summary === 'string'
+          ? String((v as { summary: string }).summary)
+          : typeof v === 'object'
+            ? JSON.stringify(v)
+            : String(v)
       waText += `• ${k}: ${displayVal}\n`
     }
   }
